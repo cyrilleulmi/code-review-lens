@@ -715,10 +715,20 @@ public final class Model {
      * found there (OpenAPI/Swagger) and the operations declared in them. operations null = read by an older version.
      * files: paths of all files (blobs) of the repository, to find existing tests of changed code; null = read by an
      * older version. truncated: the code host cut the listing (directories and files may be incomplete).
+     * contractsVersion: how the contracts were searched (CONTRACTS_VERSION; null = by file name only, an older
+     * version) - an older structure is read again.
      */
     @RegisterForReflection
     public record RepoStructure(List<String> directories, boolean truncated, List<String> contracts,
-                                List<ApiOperation> operations, List<String> files) {
+                                List<ApiOperation> operations, List<String> files, Integer contractsVersion) {
+        /** 2: contracts are also found by their content (api.yaml, api/players.yml), operations without operationId get the generated name. */
+        public static final int CONTRACTS_VERSION = 2;
+
+        public RepoStructure(List<String> directories, boolean truncated, List<String> contracts,
+                             List<ApiOperation> operations, List<String> files) {
+            this(directories, truncated, contracts, operations, files, CONTRACTS_VERSION);
+        }
+
         public RepoStructure(List<String> directories, boolean truncated) {
             this(directories, truncated, List.of(), List.of(), List.of());
         }

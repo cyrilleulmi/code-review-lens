@@ -67,7 +67,8 @@ public final class RepositorySnapshot {
             }
             String path = e.getKey();
             Optional<String> text = Tokens.text(e.getValue(), MAX_BYTES);
-            if (text.isPresent() && OpenApi.isContract(path) && contracts.size() < MAX_CONTRACTS) {
+            if (text.isPresent() && contracts.size() < MAX_CONTRACTS
+                    && (OpenApi.isContract(path) || (OpenApi.mayBeContract(path) && OpenApi.looksLikeContract(text.get())))) {
                 contracts.add(path);
                 operations.addAll(OpenApi.operations(path, text.get()));
             }

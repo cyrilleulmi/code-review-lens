@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 
 /**
  * Connects the frontend to the backend across REST: finds HTTP calls with a literal URL in client code
- * (`http.put(`/api/players/${id}`, …)`, `fetch('/api/x', { method: 'POST' })`) and endpoints in server code
+ * (`http.put(`/api/players/${id}`, …)`, `fetch('/api/x', { method: 'POST' })`, openapi-fetch `client.PUT('/players/{id}', …)`)
+ * and endpoints in server code
  * (JAX-RS `@Path` + `@PUT`, Spring `@PutMapping`, Next.js `app/api/…/route.ts`, Express `app.get('/x', …)`,
  * Go `HandleFunc("PUT /x", …)`). Paths are compared segment by segment; path parameters match anything.
  */
@@ -27,7 +28,7 @@ public final class Http {
     }
 
     private static final Pattern CLIENT_CALL = Pattern.compile(
-            "\\b(?:http|httpClient|client|api|apiClient|axios|\\$http|ky|request|this)\\s*\\.\\s*(get|post|put|patch|delete)\\s*(?:<[^()]*?>)?\\s*\\(\\s*(['\"`])(.*?)\\2(\\s*\\+)?");
+            "\\b(?:http|httpClient|client|api|apiClient|axios|\\$http|ky|request|this)\\s*\\.\\s*(get|post|put|patch|delete|GET|POST|PUT|PATCH|DELETE)\\s*(?:<[^()]*?>)?\\s*\\(\\s*(['\"`])(.*?)\\2(\\s*\\+)?");
     private static final Pattern FETCH_CALL = Pattern.compile(
             "\\b(?:fetch|\\$fetch|ofetch|useFetch)\\s*(?:<[^()]*?>)?\\s*\\(\\s*(['\"`])(.*?)\\1(\\s*\\+)?");
     private static final Pattern FETCH_METHOD = Pattern.compile("\\bmethod\\s*:\\s*['\"`](\\w+)['\"`]");
@@ -242,6 +243,40 @@ public final class Http {
             }
         }
         return true;
+    }
+
+    /**
+     * Like {@link #matches} for the call of a contract operation whose path starts with the base path of the contract
+     * (`servers: - url: /api/v1`): the endpoint may leave that base out - it is configured elsewhere (context path,
+     * gateway). All segments of the endpoint must fit the end of the call, with at least one literal; what the call
+     * has in front of them must be literal (a base path has no parameters).
+     */
+    public static boolean matchesWithoutBase(Call call, Endpoint endpoint) {
+        if (endpoint.method() != null && !endpoint.method().equals(call.method())) {
+            return false;
+        }
+        List<String> a = segments(call.path());
+        List<String> b = segments(endpoint.path());
+        if (!a.isEmpty() && a.getFirst().equals("{}")) {
+            a = a.subList(1, a.size()); // the placeholder for the host
+        }
+        if (b.isEmpty() || b.size() >= a.size()) {
+            return false;
+        }
+        int offset = a.size() - b.size();
+        int literal = 0;
+        for (int j = 0; j < b.size(); j++) {
+            String x = a.get(offset + j);
+            String y = b.get(j);
+            if (x.equals(y) && !x.equals("{}")) {
+                literal++;
+            } else if (!x.equals("{}") && !y.equals("{}")) {
+                return false;
+            } else if (x.equals("{}") != y.equals("{}")) {
+                return false; // a parameter only stands for a parameter
+            }
+        }
+        return literal > 0 && a.subList(0, offset).stream().noneMatch(s -> s.equals("{}"));
     }
 
     /**

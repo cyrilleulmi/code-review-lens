@@ -25,6 +25,7 @@ reviews/<provider>/<owner>/<repo>/<number>/      provider: github | gitlab, or g
                        selected by name; only for `existingTests[]`; none for number 0
   related.json         which existing test files were selected and why (same as `analysis.json` → `relatedTests`)
   structure.json       cache: repository directories, file paths (`files`) and API contract `operations` at the head
+                       (`contractsVersion`: how the contracts were searched; an older file is read again)
   analysis.json        derived: segments, categories, flows (safe to delete; recomputed)
   review.json          THE ONLY REAL STATE: which changed lines are marked "ok" (per place)
   comments.json        cache of the last comment fetch (GitHub or GitLab)
