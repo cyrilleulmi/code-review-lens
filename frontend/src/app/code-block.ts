@@ -14,9 +14,9 @@ import { Icon, SymbolBadge } from './icon';
 import { areaColor, areaLabel, areaOfSegment, langColor, langLabel } from './look';
 import { ReviewStore } from './review.store';
 import { PlaceBox, acceptLevel } from './accept-boxes';
-import { attr, locateCalls, markHtml } from './call-sites';
+import { HtmlMark, attr, locateCalls, markHtml } from './call-sites';
 import { locale, serverText, t } from './i18n';
-import { diffSides, pairLines } from './split-diff';
+import { diffSides, pairLines, wordDiff } from './split-diff';
 
 /**
  * Scrolls to the row of a new-file line inside a rendered code block and flashes it; false when the row is not shown
@@ -213,6 +213,26 @@ export class CodeBlock {
   protected readonly flat = computed(() => flattenLines(this.segment().lines));
   /** Highlighted over all lines (hidden ones too), indexed like flat(). */
   protected readonly html = computed(() => highlightLines(this.flat().map((f) => f.line), this.segment().language));
+  /**
+   * What changed within a line, per line (index in flat()): the ranges of a removed line that are gone and those of
+   * the added line next to it that are new - for the pairs the side-by-side view puts into one row.
+   */
+  private readonly wordMarks = computed(() => {
+    const lines = this.flat().map((f) => f.line);
+    const marks = new Map<number, HtmlMark[]>();
+    const mark = (r: { start: number; end: number }): HtmlMark => ({ ...r, open: '<span class="wd">', reopen: '<span class="wd">', close: '</span>' });
+    for (const p of pairLines(lines)) {
+      if (p.left == null || p.right == null || p.left === p.right) {
+        continue;
+      }
+      const diff = wordDiff(lines[p.left].text ?? '', lines[p.right].text ?? '');
+      if (diff) {
+        marks.set(p.left, diff.old.map(mark));
+        marks.set(p.right, diff.new.map(mark));
+      }
+    }
+    return marks;
+  });
   /** The rows shown: f = index in flat(), unfolded = a line of an expanded gap. */
   protected readonly rows = computed(() => {
     const flat = this.flat();
@@ -322,7 +342,10 @@ export class CodeBlock {
     const flat = this.flat();
     const stepOf = this.stepOf();
     const placed = new Map<number, ReadonlySet<number>>();
-    const html = this.html().map((lineHtml, f) => {
+    const words = this.wordMarks();
+    const html = this.html().map((plain, f) => {
+      // the changed words first: their positions count the characters of the text, and a bubble adds its number
+      const lineHtml = words.has(f) ? markHtml(plain, words.get(f)!) : plain;
       const line = flat[f].line;
       const refs = line.refs ?? [];
       if (!refs.length || line.text == null || line.type === 'gap') {
