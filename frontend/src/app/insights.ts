@@ -320,6 +320,12 @@ export function fileArea(segments: readonly Segment[], path: string, areas: Map<
   return [...counts].sort((x, y) => y[1] - x[1] || byRank(x[0], y[0]))[0]?.[0] ?? null;
 }
 
+/** A test file: all of its blocks are tests (category or layer). A file without blocks is none. */
+export function isTestFile(segments: readonly Segment[], path: string, areas: Map<string, string>): boolean {
+  const own = segments.filter((s) => s.path === path);
+  return own.length > 0 && own.every((s) => s.category === 'tests' || areaOfSegment(s, areas) === 'test');
+}
+
 // ------------------------------------------------------------------ flows × components
 
 export interface FlowMatrix {
@@ -383,6 +389,8 @@ export const FITNESS_LIMITS = {
   size: { ok: 400, warn: 1000 },
   /** changed lines of one file */
   fileSize: { ok: 300, warn: 600 },
+  /** changed lines of one test file: a test class grows with every case, its size alone says little */
+  testFileSize: { ok: 1500, warn: 3000 },
   /** share of the changed, testable functions a test reaches */
   tested: { ok: 0.8, warn: 0.5 },
   /** components one component calls */
@@ -417,13 +425,20 @@ export function fitness(b: Pick<ReviewBundle, 'files' | 'analysis'>): FitnessRes
     details: [], more: 'metrics',
   });
 
-  // largest file
-  const large = b.files.map((f) => ({ path: f.path, lines: f.additions + f.deletions })).filter((f) => f.lines > L.fileSize.ok).sort((x, y) => y.lines - x.lines);
-  const largest = Math.max(0, ...b.files.map((f) => f.additions + f.deletions));
+  // largest file: a test file is judged by its own, far higher limits
+  const areas = areaMap(a.components);
+  const sizes = b.files.map((f) => {
+    const test = isTestFile(a.segments, f.path, areas);
+    const lines = f.additions + f.deletions;
+    return { path: f.path, lines, test, status: byLimit(lines, test ? L.testFileSize : L.fileSize) };
+  });
+  const large = sizes.filter((f) => f.status !== 'ok').sort((x, y) => y.lines - x.lines);
+  const largest = Math.max(0, ...sizes.map((f) => f.lines));
   results.push({
-    id: 'file-size', label: 'Grösste Datei', tip: 'Geänderte Zeilen der grössten Datei. Eine sehr grosse Änderung an einer Datei ist schwer am Stück zu prüfen; generierte Dateien und Lockfiles dürfen gross sein',
-    status: byLimit(largest, L.fileSize), value: t('{n} Zeilen', { n: largest }), limit: upTo(L.fileSize),
-    details: listed(large.map((f) => t('{path}: {n} Zeilen', { path: f.path, n: f.lines }))), more: 'map',
+    id: 'file-size', label: 'Grösste Datei', tip: 'Geänderte Zeilen der grössten Datei. Eine sehr grosse Änderung an einer Datei ist schwer am Stück zu prüfen; generierte Dateien und Lockfiles dürfen gross sein. Testdateien wachsen mit jedem Fall und zählen erst ab sehr vielen Zeilen',
+    status: large.some((f) => f.status === 'fail') ? 'fail' : large.length ? 'warn' : 'ok',
+    value: t('{n} Zeilen', { n: largest }), limit: t('bis {ok} gut, bis {warn} Hinweis; Tests: bis {testOk} / {testWarn}', { ...L.fileSize, testOk: L.testFileSize.ok, testWarn: L.testFileSize.warn }),
+    details: listed(large.map((f) => t(f.test ? '{path}: {n} Zeilen (Test)' : '{path}: {n} Zeilen', { path: f.path, n: f.lines }))), more: 'map',
   });
 
   // direction of the layers

@@ -198,6 +198,20 @@ describe('fitness', () => {
     expect(sized(FITNESS_LIMITS.fileSize.warn + 1)['file-size']).toMatchObject({ status: 'fail', details: [expect.stringContaining('a.ts')] });
   });
 
+  it('judges a test file by its own, far higher limits', () => {
+    const test = segment('service.test', 'core/service.test.java', 50, { language: 'java', category: 'tests' });
+    const sized = (lines: number, more: FileSummary[] = []) =>
+      byId(fitness(bundle({ segments: [test] }, [file('core/service.test.java', lines, 0, 'java'), ...more])))['file-size'];
+    // a large test class is no finding ...
+    expect(sized(FITNESS_LIMITS.fileSize.warn + 1)).toMatchObject({ status: 'ok', details: [] });
+    expect(sized(FITNESS_LIMITS.testFileSize.ok)).toMatchObject({ status: 'ok', details: [] });
+    // ... until it is very large
+    expect(sized(FITNESS_LIMITS.testFileSize.ok + 1)).toMatchObject({ status: 'warn', details: ['core/service.test.java: 1501 Zeilen (Test)'] });
+    expect(sized(FITNESS_LIMITS.testFileSize.warn + 1).status).toBe('fail');
+    // other files keep their limits next to it
+    expect(sized(FITNESS_LIMITS.fileSize.warn, [file('a.ts', FITNESS_LIMITS.fileSize.ok + 1)])).toMatchObject({ status: 'warn', details: ['a.ts: 301 Zeilen'] });
+  });
+
   it('warns about calls against the direction and fails for cycles, naming them', () => {
     const r = byId(fitness(bundle({ components, componentEdges: [...edges, edge('repo', 'resource')] })));
     expect(r['layers']).toMatchObject({ status: 'warn', details: ['repo → resource'] });
