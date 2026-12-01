@@ -6,6 +6,9 @@ Docker-Images: `culmi/code-review-lens:<version>` und `:latest` (= letztes Relea
 
 ## [Unreleased]
 
+### Geändert
+- **Standardsprache Englisch:** Ein Browser, in dem noch keine Sprache gewählt wurde, startet neu auf Englisch statt auf Deutsch. Wer schon einmal umgeschaltet hat, behält seine Wahl (`localStorage` `scr.lang`); der Umschalter DE | EN in der Toolbar bleibt. (#29)
+
 ## [1.0.0] – 2026-11-27
 
 Erste stabile Version, unter neuem Namen. Funktional entspricht sie 0.11.0.
