@@ -9,6 +9,11 @@ export const EN: Record<string, string> = {
   // ------------------------------------------------------------------ app shell
   'Übersicht': 'Overview',
   'Vorheriger Commit': 'Previous commit',
+  '{n} von {total} gewählt': '{n} of {total} selected',
+  'Aus der Auswahl nehmen': 'Remove from the selection',
+  'Zur Auswahl hinzufügen: mehrere Commits zusammen zeigen': 'Add to the selection: show several commits together',
+  '{n} Commits: {list}': '{n} commits: {list}',
+  '{n} Commits': '{n} commits',
   'Nächster Commit': 'Next commit',
   'Alle Commits zeigen': 'Show all commits',
   'Nur Zeilen, die seit deinem letzten Review neu sind oder sich geändert haben':

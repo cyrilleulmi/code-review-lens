@@ -17,6 +17,12 @@
     <span>{{ t('Nur Commit') }} <b>{{ ac.sha.substring(0, 7) }}</b> {{ ac.title }}</span>
     <button type="button" class="mark" (click)="store.setCommitFilter(null)" [title]="t('Alle Commits zeigen')"><app-icon name="close" [size]="12" /></button>
   </div>
+} @else if (store.activeCommits().length > 1) {
+  <div class="commit-filter" [title]="commitsTitle()">
+    <app-icon name="commit" [size]="13" />
+    <span>{{ t('Nur') }} <b>{{ t('{n} Commits', { n: store.activeCommits().length }) }}</b> {{ commitShas() }}</span>
+    <button type="button" class="mark" (click)="store.setCommitFilter(null)" [title]="t('Alle Commits zeigen')"><app-icon name="close" [size]="12" /></button>
+  </div>
 } @else if (store.sinceReviewActive()) {
   <div class="commit-filter" [title]="t('Nur Zeilen, die seit deinem letzten Review neu sind oder sich geändert haben')">
     <app-icon name="refresh" [size]="13" />

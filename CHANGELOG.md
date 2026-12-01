@@ -6,6 +6,9 @@ Docker-Images: `culmi/code-review-lens:<version>` und `:latest` (= letztes Relea
 
 ## [Unreleased]
 
+### Neu
+- **Mehrere Commits gleichzeitig zeigen:** In der Commit-Liste lassen sich mehrere Commits zusammen wählen – über das Kästchen vor jedem Commit, mit Strg/Cmd + Klick (einzeln dazu oder heraus) oder Umschalt + Klick (Bereich). Alle Ansichten zeigen dann die Änderungen dieser Commits zusammen, die Zeilen der übrigen sind abgeblendet; Fortschritt und «Block ok» folgen der Auswahl. Die Auswahl steht in der Adresse (`…/c/<sha>,<sha>/…`) und lässt sich so teilen. (#24)
+
 ### Geändert
 - **Standardsprache Englisch:** Ein Browser, in dem noch keine Sprache gewählt wurde, startet neu auf Englisch statt auf Deutsch. Wer schon einmal umgeschaltet hat, behält seine Wahl (`localStorage` `scr.lang`); der Umschalter DE | EN in der Toolbar bleibt. (#29)
 - **Grosse Testklassen sind kein Befund mehr:** Die Fitness-Funktion «Grösste Datei» misst Testdateien an eigenen, viel höheren Grenzen (bis 1500 geänderte Zeilen gut, bis 3000 Hinweis statt 300 / 600). Eine Testklasse wächst mit jedem Fall; ihre Grösse allein sagt wenig. (#26)

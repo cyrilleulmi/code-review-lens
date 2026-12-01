@@ -648,7 +648,7 @@ export class CodeBlock {
   protected openAnnotation(a: Annotation, event: Event): void {
     event.stopPropagation();
     if (a.no != null) {
-      this.store.setCommitFilter(this.store.commitFilter() === a.sha ? null : a.sha);
+      this.store.setCommitFilter(this.store.activeCommit()?.sha === a.sha ? null : a.sha);
     } else if (a.url) {
       window.open(a.url, '_blank', 'noopener');
     }

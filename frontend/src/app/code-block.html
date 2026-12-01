@@ -131,7 +131,7 @@
             @let a = an[v];
             @if (a) {
               <button type="button" class="g-blame" [class.pr]="a.no != null" [class.first]="a.first" [class.removed]="a.removed"
-                      [class.sel]="a.sha === store.commitFilter()" [style.--age]="a.age" [title]="a.title" (click)="openAnnotation(a, $event)">
+                      [class.sel]="store.isCommitSelected(a.sha)" [style.--age]="a.age" [title]="a.title" (click)="openAnnotation(a, $event)">
                 @if (a.first) {
                   @if (a.no != null) {
                     <span class="b-no">{{ a.removed ? '−' : '' }}{{ a.no }}</span>

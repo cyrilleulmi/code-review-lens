@@ -38,6 +38,15 @@ interface TreeNode {
 export class ReviewTree {
   protected readonly store = inject(ReviewStore);
   protected readonly t = t;
+
+  /** Several commits are shown together: their short shas, and one line per commit for the tooltip. */
+  protected commitShas(): string {
+    return this.store.activeCommits().map((c) => c.sha.substring(0, 7)).join(', ');
+  }
+
+  protected commitsTitle(): string {
+    return this.store.activeCommits().map((c) => `${c.sha.substring(0, 7)}  ${c.title}`).join('\n');
+  }
   protected readonly tab = signal<Tab>('categories');
   private readonly collapsed = signal<ReadonlySet<string>>(new Set());
   /** The section "Übergreifende Ansichten & Informationen": always the first of the categories. */

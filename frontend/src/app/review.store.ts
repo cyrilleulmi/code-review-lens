@@ -34,6 +34,7 @@ import {
 import { LineBoxes, everywhereTargets, lineBoxes } from './accept-boxes';
 import { AcceptStatus, Acceptance, accept, statusOf } from './acceptance';
 import { laterExpectationsByTest } from './commit-findings';
+import { SINCE_REVIEW, commitToken, fromToken, isCommitToken, range, toggled } from './commit-selection';
 import { FlowCodeLevel, FlowDiagramLevel } from './flow-classes';
 import { INSIGHTS } from './insights';
 import { startSelection } from './start-selection';
@@ -102,8 +103,7 @@ export interface FlowPage {
 
 const FLOW_PAGE_DEFAULT: FlowPage = { callsOnly: false, level: 'combined', code: null, hiddenAreas: new Set() };
 
-/** Commit filter value for "new or changed since my last review" (also in the URL: …/c/since-review). */
-export const SINCE_REVIEW = 'since-review';
+export { SINCE_REVIEW };
 
 /** Central UI state (signals). Marks are applied optimistically and confirmed by the backend. */
 @Injectable({ providedIn: 'root' })
@@ -168,8 +168,15 @@ export class ReviewStore {
   /** Commits of the open PR and which commit made each changed line (loaded after the bundle). */
   readonly commits = signal<Commits | null>(null);
   readonly commitsLoading = signal(false);
-  /** Show only the changes of this commit (full sha), or SINCE_REVIEW; null = all changes of the PR. */
-  readonly commitFilter = signal<string | null>(null);
+  /**
+   * Show only the changes of these commits (full shas, oldest first), or of [SINCE_REVIEW]; empty = all changes of
+   * the PR. See commit-selection.ts.
+   */
+  readonly commitSelection = signal<readonly string[]>([]);
+  /** The first of the selected commits, or SINCE_REVIEW; null = all changes of the PR. */
+  readonly commitFilter = computed(() => this.commitSelection()[0] ?? null);
+  /** The commit a Shift + click extends the selection from: the one picked last. */
+  private commitAnchor: string | null = null;
   /** What the last reload with new commits did to the marks (from review.json). */
   readonly reloadInfo = signal<ReloadInfo | null>(null);
   /** git blame annotations in the code blocks ("Annotate with Git Blame" in IntelliJ). */
@@ -290,16 +297,28 @@ export class ReviewStore {
   /** Tests whose expectation a later commit changed: test segment id -> findings (expectation-later). */
   readonly laterExpectations = computed(() => laterExpectationsByTest(this.commitFindings()));
 
-  /** The commit the views are filtered to, if any. */
-  readonly activeCommit = computed(() => {
-    const sha = this.commitFilter();
-    return sha ? this.commitBySha().get(sha) ?? null : null;
+  /** The commits the views are filtered to (oldest first); empty without a filter and for "since review". */
+  readonly activeCommits = computed<Commit[]>(() => {
+    const bySha = this.commitBySha();
+    return this.commitSelection().map((sha) => bySha.get(sha)).filter((c): c is Commit => !!c);
   });
+
+  /** The one commit the views are filtered to; null without a filter and when several are selected. */
+  readonly activeCommit = computed(() => {
+    const list = this.activeCommits();
+    return list.length === 1 ? list[0] : null;
+  });
+
+  private readonly selectedShas = computed<ReadonlySet<string>>(() => new Set(this.commitSelection()));
+
+  /** Is this commit one of those the views are filtered to? */
+  isCommitSelected(sha: string): boolean {
+    return this.selectedShas().has(sha);
+  }
 
   /** Segments with at least one line of the selected commit; null = no commit selected. */
   private readonly commitSegments = computed<ReadonlySet<string> | null>(() => {
-    const sha = this.commitFilter();
-    if (!sha) return null;
+    if (!this.commitFilter()) return null;
     const result = new Set<string>();
     for (const s of this.bundle()?.analysis.segments ?? []) {
       if (s.lineKeys.some((k) => this.inCommit(s.path, k))) {
@@ -741,7 +760,7 @@ export class ReviewStore {
     if (!key || mode === 'none') {
       return;
     }
-    const hash = '#' + formatHash(key, this.selection(), this.commitFilter());
+    const hash = '#' + formatHash(key, this.selection(), commitToken(this.commitSelection()));
     this.leftAt.set(prLabel(key), hash);
     if (location.hash === hash) {
       return;
@@ -757,7 +776,8 @@ export class ReviewStore {
 
   private resetCommits(): void {
     this.commits.set(null);
-    this.commitFilter.set(null);
+    this.commitSelection.set([]);
+    this.commitAnchor = null;
     this.blames.set(new Map());
     this.blameErrorShown = false;
     this.wholeFiles.set(new Map());
@@ -776,11 +796,9 @@ export class ReviewStore {
         }
         const pending = this.pendingCommit;
         this.pendingCommit = null;
-        const match = pending ? c.commits.find((x) => x.sha.startsWith(pending)) : null;
-        if (match) {
-          this.setCommitFilter(match.sha);
-        } else if (pending === SINCE_REVIEW && this.sinceReview().size) {
-          this.setCommitFilter(SINCE_REVIEW);
+        const wanted = fromToken(pending, c.commits.map((x) => x.sha));
+        if (wanted[0] !== SINCE_REVIEW || this.sinceReview().size) {
+          this.setCommitSelection(wanted);
         }
       },
       error: (e) => {
@@ -792,16 +810,53 @@ export class ReviewStore {
 
   /** Shows only the changes of one commit (null: all). Marks then apply to that commit's lines only. */
   setCommitFilter(sha: string | null): void {
-    this.commitFilter.set(sha);
+    this.setCommitSelection(sha ? [sha] : []);
+  }
+
+  /** Shows only the changes of these commits together (empty: all). */
+  setCommitSelection(shas: readonly string[]): void {
+    const now = this.commitSelection();
+    if (shas.length === now.length && shas.every((sha, i) => sha === now[i])) {
+      return;
+    }
+    this.commitSelection.set([...shas]);
+    if (shas.length === 1) {
+      this.commitAnchor = shas[0];
+    } else if (!shas.length) {
+      this.commitAnchor = null;
+    }
     this.collapseCommand.set(null);
     // the same view, narrowed: no new entry of the browser history
     this.updateHash(this.historyMode === 'none' ? 'none' : 'replace');
   }
 
-  /** Previous/next commit while filtering (commits without lines in the PR diff are skipped). */
+  /** Adds a commit to the selection or takes it out (Ctrl/Cmd + click): the views show the selected ones together. */
+  toggleCommit(sha: string): void {
+    const next = toggled(this.commitSelection(), sha, this.commitOrder());
+    this.setCommitSelection(next);
+    this.commitAnchor = next.includes(sha) ? sha : next[next.length - 1] ?? null;
+  }
+
+  /** Selects the commits from the one picked last up to this one (Shift + click); those without lines are left out. */
+  selectCommitsTo(sha: string): void {
+    const anchor = this.commitAnchor;
+    this.setCommitSelection(range(anchor, sha, this.commitOrder(), (s) => (this.commitLineCount().get(s) ?? 0) > 0));
+    this.commitAnchor = anchor ?? sha;
+  }
+
+  private commitOrder(): string[] {
+    return (this.commits()?.commits ?? []).map((c) => c.sha);
+  }
+
+  /**
+   * Previous/next commit while filtering (commits without lines in the PR diff are skipped). From several selected
+   * commits it goes on from the first (back) or the last (forward) of them, to a single commit.
+   */
   stepCommit(delta: number): void {
-    const list = (this.commits()?.commits ?? []).filter((c) => (this.commitLineCount().get(c.sha) ?? 0) > 0);
-    const i = list.findIndex((c) => c.sha === this.commitFilter());
+    const list = (this.commits()?.commits ?? []).filter((c) => (this.commitLineCount().get(c.sha) ?? 0) > 0 || this.isCommitSelected(c.sha));
+    const selected = this.commitSelection();
+    const edge = delta > 0 ? selected[selected.length - 1] : selected[0];
+    const i = list.findIndex((c) => c.sha === edge);
     const next = list[i < 0 ? (delta > 0 ? 0 : list.length - 1) : i + delta];
     if (next) {
       this.setCommitFilter(next.sha);
@@ -840,13 +895,17 @@ export class ReviewStore {
     return this.lineCommit().get(path + SEP + key);
   }
 
-  /** Is the change on this line part of the selected commit (or new since the review)? Always true without a filter. */
+  /** Is the change on this line part of a selected commit (or new since the review)? Always true without a filter. */
   inCommit(path: string, key: string): boolean {
     const sha = this.commitFilter();
     if (sha === SINCE_REVIEW) {
       return this.sinceReview().has(path + SEP + key);
     }
-    return !sha || this.lineCommit().get(path + SEP + key) === sha;
+    if (!sha) {
+      return true;
+    }
+    const made = this.lineCommit().get(path + SEP + key);
+    return made != null && this.selectedShas().has(made);
   }
 
   /** Reviewable lines new or changed since the last review, everywhere (place null). */
@@ -1368,10 +1427,10 @@ function writeChoice(name: string, value: string | null): void {
   }
 }
 
-// ------------------------------------------------------------- hash routing: #/github/owner/repo/12[/c/<sha>]/flow/flow-1
+// ------------------------------------------------------------- hash routing: #/github/owner/repo/12[/c/<sha>[,<sha>…]]/flow/flow-1
 
 export function formatHash(pr: PrKey, sel: Selection, commit: string | null): string {
-  const base = `/${pr.provider}/${pr.owner}/${pr.repo}/${pr.number}` + (commit ? `/c/${commit.substring(0, 12)}` : '');
+  const base = `/${pr.provider}/${pr.owner}/${pr.repo}/${pr.number}` + (commit ? `/c/${commitToken(commit.split(','))}` : '');
   switch (sel.kind) {
     case 'file':
       return `${base}/file/${encodeURIComponent(sel.path)}`;
@@ -1394,7 +1453,7 @@ export function parseHash(hash: string): { pr: PrKey; selection: Selection | nul
   }
   const pr = { provider: parts[0], owner: parts[1], repo: parts[2], number: Number(parts[3]) };
   let commit: string | null = null;
-  if (parts[4] === 'c' && (/^[0-9a-f]{4,40}$/i.test(parts[5] ?? '') || parts[5] === SINCE_REVIEW)) {
+  if (parts[4] === 'c' && isCommitToken(parts[5])) {
     commit = parts[5].toLowerCase();
     parts.splice(4, 2);
   }
