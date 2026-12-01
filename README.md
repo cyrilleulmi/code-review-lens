@@ -109,7 +109,8 @@ component, call by call.
 ### Code review: unified and split (side by side)
 
 Every code block shows the change in the unified (inline) view or **split**, side by side – old code on the left, new code on
-the right, changed lines next to each other. Check boxes, comments, hints and blame stay at their line. Blocks with only
+the right, a changed line next to its old version, with the words that changed within the line marked. Check boxes, comments,
+hints and blame stay at their line. Blocks with only
 new or only removed lines stay single-column. The choice is stored per browser.
 
 | Unified | Split |
@@ -171,11 +172,12 @@ The *Tests* category shows what the changed tests really check:
 
 ### More
 
-* **Commits:** filter every view to one commit, step through the commits with ← →; check marks then only apply to its lines.
+* **Commits:** filter every view to one commit – or to several at once (check box, Ctrl/Cmd + click, Shift + click) –, step
+  through the commits with ← →; check marks then only apply to their lines.
 * **Annotate with Git Blame:** date, author and PR commit per line, like in IntelliJ.
 * **Whole repository:** analyse every file of the default branch like a pull request in which every file is new.
 * **Marks survive new commits:** when a pull request moves on, unchanged lines keep their marks, new and changed lines are open.
-* **Dark and light theme** in the style of IntelliJ New UI, **German and English** UI.
+* **Dark and light theme** in the style of IntelliJ New UI, **English and German** UI (English by default).
 * **Agents:** the review state lives in plain JSON files in the data directory (`~/.code-review-lens`); agents can read
   the analysis and set marks (see [docs/04-persistenz-und-agenten.md](docs/04-persistenz-und-agenten.md)).
 
@@ -285,7 +287,7 @@ cd frontend && npm start              # UI on :4200, /api is proxied to :8080
 | Several places | «n places» in the block header (✓ = OK there, a click jumps there) |
 | Tests | Category *Tests*: specification, coverage, cases, test profile, case matrix, smells; in the code «Tested by …» / «Tests …» |
 | Whole repository | Folder button in the toolbar, «Analyse whole repository» on the overview, or a repository URL in the search field |
-| Commits | Review window → *Commits* or overview: a click shows only that commit's changes; ← → in the toolbar, × shows everything again |
+| Commits | Review window → *Commits* or overview: a click shows only that commit's changes, the check box (or Ctrl/Cmd + click, Shift + click) adds further commits; ← → in the toolbar, × shows everything again |
 | Blame | Toolbar button (lines icon): date, author and PR commit per line; a click filters to that commit |
 | Connections | Top of the «Pull/Merge Requests» list: «All» and one row per connection filter the list, a gear per connection opens its form (URL, token, SSO cookie; test, save), «Add connection» for another GitHub or GitLab host; also via the plug button in the toolbar |
 | Theme / language | Contrast button (dark/light) and *DE \| EN* switch in the toolbar, stored per browser |

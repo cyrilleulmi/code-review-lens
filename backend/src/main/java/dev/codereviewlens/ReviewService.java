@@ -407,8 +407,10 @@ public class ReviewService {
         return related;
     }
 
-    /** At most this many API contracts are read per repository. */
+    /** At most this many API contracts are read per repository ... */
     private static final int MAX_CONTRACTS = 10;
+    /** ... out of this many files that may be one (by name or folder; the content decides, see OpenApi). */
+    private static final int MAX_CONTRACT_CANDIDATES = 30;
 
     /**
      * Repository directories, file paths and API contract operations at the PR head (architecture detection, links
@@ -418,16 +420,31 @@ public class ReviewService {
     private RepoStructure structure(PrRef ref, Snapshot snapshot) {
         Path file = prDirFile(ref, "structure.json");
         return store.read(file, RepoStructure.class)
-                .filter(s -> s.operations() != null && (s.files() != null || ref.number() == 0)).orElseGet(() -> {
+                .filter(s -> s.operations() != null && (s.files() != null || ref.number() == 0)
+                        // the structure of a whole repository comes from its archive (RepositorySnapshot), never from here
+                        && (ref.number() == 0 || (s.contractsVersion() != null && s.contractsVersion() >= RepoStructure.CONTRACTS_VERSION)))
+                .orElseGet(() -> {
             try {
                 ReviewProvider provider = provider(ref.provider());
                 String sha = snapshot.pr().headSha();
                 RepoStructure s = provider.directories(ref, sha);
                 List<ApiOperation> operations = new ArrayList<>();
-                List<String> contracts = s.contracts() == null ? List.of() : s.contracts();
-                for (String path : contracts.stream().limit(MAX_CONTRACTS).toList()) {
+                // by name (the provider's list) and, from the file listing, by folder or name with the content deciding
+                List<String> listed = new ArrayList<>(s.contracts() == null ? List.<String>of() : s.contracts());
+                if (s.files() != null) {
+                    listed.addAll(s.files());
+                }
+                List<String> contracts = new ArrayList<>();
+                for (String path : OpenApi.candidates(listed, MAX_CONTRACT_CANDIDATES)) {
+                    if (contracts.size() >= MAX_CONTRACTS) {
+                        break;
+                    }
                     try {
-                        provider.fileContent(ref, path, sha).ifPresent(text -> operations.addAll(OpenApi.operations(path, text)));
+                        provider.fileContent(ref, path, sha).filter(text -> OpenApi.isContract(path) || OpenApi.looksLikeContract(text))
+                                .ifPresent(text -> {
+                                    contracts.add(path);
+                                    operations.addAll(OpenApi.operations(path, text));
+                                });
                     } catch (ProviderException e) {
                         Log.warnf("API contract %s not readable: %s", path, e.getMessage());
                     }

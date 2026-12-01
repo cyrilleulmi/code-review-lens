@@ -800,5 +800,75 @@
       "**/*.min.js",
       "**/*.d.ts"
     ]
+  },
+  "codeChecks": {
+    "$comment": "Code-Befunde (docs/05-analyse.md, 3h): what the fitness functions «Keine Magic Strings», «Keine Magic Numbers», «Keine offenen TODOs» and «Keine Debug-Ausgaben» count - in the added lines of source code (a language with symbols, no test, not in commitChecks.notCode, not in notCode). ignoreLines: regexes (find) on a line without its comments; such a line is not checked for literals (imports, constant declarations, annotations, enum constants). ignoreBefore: regexes (find) on the code in front of a literal (annotation arguments, translation, logging, exception and selector calls). A string literal is a finding when it is compared (stringComparedBefore / stringComparedAfter: regexes on the code in front of / behind it) or written at least stringRepeated times in the added lines (0 = off); stringMinLength and stringIgnore (regexes, whole literal) leave strings out. stringTypedLanguages: languages whose compiler checks a comparison with a string literal against the type (TypeScript unions) - there a compared literal only counts when it is repeated. A literal that is the key of an object or map entry is never one. A number is a finding when it is used in an expression (a comparison, a calculation, an argument) and not in numberAllowed; a number that only initialises a variable or property has its name. todo: regexes on the comments of a line; debugOutput: regexes on its code. \"enabled\": false switches all four off. Missing keys use the built-in value.",
+    "enabled": true,
+    "notCode": [
+      "**/*.json",
+      "**/*.md",
+      "**/migrations/**",
+      "**/i18n*",
+      "**/i18n/**",
+      "**/locales/**",
+      "**/*.stories.*",
+      "**/fixtures/**",
+      "**/testdata/**",
+      "**/mocks/**"
+    ],
+    "ignoreLines": [
+      "^\\s*(import|export\\s+\\*|export\\s*\\{|package|using|from|#include|require)\\b",
+      "\\b(import|require)\\s*\\(",
+      "^\\s*@\\w",
+      "\\b(static\\s+(readonly\\s+)?final|final\\s+static|const\\s+val|static\\s+readonly|public\\s+const|private\\s+const|internal\\s+const)\\b",
+      "^\\s*(export\\s+)?(const|let|var|val|final)\\s+[A-Z][A-Z0-9_]*\\b",
+      "^\\s*(public|private|protected|internal)?\\s*(static\\s+)?(readonly\\s+)?[A-Z][A-Z0-9_]{2,}\\s*(:[^=]+)?=",
+      "^\\s*const\\s+[A-Z]\\w*\\s*(\\w+\\s*)?=",
+      "^\\s*[A-Z][A-Z0-9_]*\\s*\\(.*\\)\\s*[,;]?\\s*$",
+      "^\\s*[A-Z][A-Z0-9_]*\\s*=\\s*[^=]"
+    ],
+    "ignoreBefore": [
+      "@\\w+(\\.\\w+)*\\s*\\([^()]*$",
+      "\\.\\s*(group|start|end)\\s*\\(\\s*$",
+      "(?<![\\w$.])(t|\\$t|tr|translate|i18n|serverText|getMessage|getString|gettext|_)\\s*\\(\\s*$",
+      "\\b(log|logger|LOG|LOGGER|Log|console|slog|logging)\\s*\\.\\s*\\w+\\s*\\([^()]*$",
+      "\\b(new\\s+\\w*(Exception|Error)|throw\\s+\\w+|Errorf|errors\\.New|fmt\\.\\w+|require\\w*|check|assert\\w*|println|print)\\s*\\([^()]*$",
+      "\\b(querySelector(All)?|getElementById|getElementsBy\\w+|addEventListener|removeEventListener|createElement|closest|matches|classList\\.\\w+|setAttribute|getAttribute|getItem|setItem|removeItem|inject|input|output|signal|describe|it|test)\\s*(<[^()]*>)?\\s*\\(\\s*$",
+      "\\b(selector|templateUrl|styleUrl|styleUrls|template|styles|changeDetection|providedIn|imports|standalone|type|kind|name|id|key|label|title|icon|path|url|method|className|class|role|href|src)\\s*[:=]\\s*\\[?\\s*$"
+    ],
+    "stringMinLength": 2,
+    "stringRepeated": 3,
+    "stringTypedLanguages": ["typescript"],
+    "stringComparedBefore": [
+      "(===?|!==?)\\s*$",
+      "\\bcase\\s*$",
+      "\\.\\s*(equals|equalsIgnoreCase|contentEquals|compareTo|compareToIgnoreCase|EqualFold|Equals)\\s*\\(\\s*$"
+    ],
+    "stringComparedAfter": [
+      "^\\s*(===?|!==?)[^=]",
+      "^\\s*\\.\\s*(equals|equalsIgnoreCase|contentEquals|Equals)\\s*\\("
+    ],
+    "stringIgnore": [
+      "\\s*",
+      "[^\\p{L}\\p{N}]*",
+      "(?i)(utf-?8|true|false|null|undefined|none|use strict|string|number|boolean|object|function|symbol|bigint)",
+      "%[-+0-9.]*[a-zA-Z]",
+      "(\\\\[a-zA-Z0-9])+"
+    ],
+    "numberAllowed": ["0", "1", "2", "-1", "10", "100", "1000", "0.0", "1.0", "0.5"],
+    "todo": [
+      "\\b(TODO|FIXME|XXX|HACK)\\b"
+    ],
+    "debugOutput": [
+      "\\bconsole\\s*\\.\\s*(log|debug|trace|dir|table)\\s*\\(",
+      "(?<![\\w$.])debugger\\s*(;|$)",
+      "\\bSystem\\s*\\.\\s*(out|err)\\s*\\.\\s*print\\w*\\s*\\(",
+      "\\.\\s*printStackTrace\\s*\\(\\s*\\)",
+      "(?<![\\w$.])println\\s*\\(",
+      "\\bfmt\\s*\\.\\s*Print(ln|f)?\\s*\\(",
+      "\\bConsole\\s*\\.\\s*Write(Line)?\\s*\\(",
+      "\\bDebug\\s*\\.\\s*Write(Line)?\\s*\\(",
+      "(?<![\\w$.])alert\\s*\\("
+    ]
   }
 }

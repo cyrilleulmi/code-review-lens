@@ -750,6 +750,27 @@ export interface FlowCoverage {
   edges: EdgeCoverage[];
 }
 
+/**
+ * Something an added line of source code says about itself (Model.CodeFinding, rules section "codeChecks"); the
+ * fitness functions count them.
+ */
+export interface CodeFinding {
+  kind: 'magic-string' | 'magic-number' | 'todo' | 'debug-output';
+  segmentId: string;
+  path: string;
+  /** line of the new file, and its line key ("N<line>") */
+  line: number;
+  key: string;
+  /** that line, trimmed */
+  code: string;
+  /** the literal, the number, the marker or the call */
+  value: string;
+  /** how often the literal is written in the added lines (1 for all other kinds) */
+  count: number;
+  /** magic string: 'compared' | 'repeated' */
+  reason: string | null;
+}
+
 export interface Analysis {
   schemaVersion: number;
   generatedAt: string;
@@ -782,6 +803,8 @@ export interface Analysis {
   setupImpacts?: SetupImpact[] | null;
   /** the types named in the signatures of the segments, with their fields; missing in older analyses */
   types?: TypeInfo[] | null;
+  /** magic strings and numbers, leftover TODOs, debug output in the added lines; missing in older analyses */
+  codeFindings?: CodeFinding[] | null;
 }
 
 /** setup: beforeEach & co., JUnit @BeforeEach/@AfterAll … · fixture: constant, field or suite variable with a value · helper: function, method, class of test code */

@@ -25,6 +25,15 @@
         <button type="button" class="tb-btn small" (click)="store.stepCommit(1)" [title]="t('Nächster Commit')"><app-icon name="arrowRight" [size]="13" /></button>
         <button type="button" class="tb-btn small" (click)="store.setCommitFilter(null)" [title]="t('Alle Commits zeigen')"><app-icon name="close" [size]="12" /></button>
       </span>
+    } @else if (store.activeCommits().length > 1) {
+      <span class="widget commit" [title]="commitsTitle()">
+        <button type="button" class="tb-btn small" (click)="store.stepCommit(-1)" [title]="t('Vorheriger Commit')"><app-icon name="arrowLeft" [size]="13" /></button>
+        <app-icon name="commit" [size]="14" />
+        <span class="no">{{ store.activeCommits().length }}/{{ store.commits()?.commits?.length }}</span>
+        <span class="t">{{ t('{n} Commits: {list}', { n: store.activeCommits().length, list: commitNumbers() }) }}</span>
+        <button type="button" class="tb-btn small" (click)="store.stepCommit(1)" [title]="t('Nächster Commit')"><app-icon name="arrowRight" [size]="13" /></button>
+        <button type="button" class="tb-btn small" (click)="store.setCommitFilter(null)" [title]="t('Alle Commits zeigen')"><app-icon name="close" [size]="12" /></button>
+      </span>
     } @else if (store.sinceReviewActive()) {
       @let sp = store.sinceReviewProgress();
       <span class="widget commit" [title]="t('Nur Zeilen, die seit deinem letzten Review neu sind oder sich geändert haben')">

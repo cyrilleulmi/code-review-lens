@@ -336,7 +336,7 @@ Fachliche Konfiguration (Kategorien, Regeln, Aspekte, Querschnittsthemen) liegt 
 
 IntelliJ New UI, dunkel (Standard) oder hell (`theme.ts`, `<html data-theme="light">`). Farben nur als Tokens in `styles.scss` (Paletten `--edge-n`, `--area-*`, `--lang-*`, `--syn-*`, Blame-Tokens), jedes mit einem Wert pro Theme; Bezeichnungen und Zuordnung in `look.ts`. Doku auf Deutsch (Schweizer Schreibweise), Code und Commit-Messages auf Englisch.
 
-UI-Sprache: Deutsch (Quellsprache) und Englisch, umschaltbar ohne Neuladen. Jeder UI-Text steht deutsch im Code und ist zugleich der Schlüssel seiner Übersetzung (`t('Übersicht')` → `i18n.en.ts`). Das Backend bleibt einsprachig deutsch: Gruppen-Ids werden aus deutschen Bezeichnungen gebildet, Markierungen hängen an diesen Ids, und Agenten lesen die Dateien. Darum übersetzt das UI Backend-Texte erst bei der Anzeige (`serverText`, feste Texte und Muster für zusammengesetzte Meldungen in `i18n.server.en.ts`); unbekannte Texte, etwa aus einer eigenen `rules.json`, erscheinen unverändert.
+UI-Sprache: Deutsch (Quellsprache) und Englisch (Standard, solange im Browser keine Wahl gespeichert ist), umschaltbar ohne Neuladen. Jeder UI-Text steht deutsch im Code und ist zugleich der Schlüssel seiner Übersetzung (`t('Übersicht')` → `i18n.en.ts`). Das Backend bleibt einsprachig deutsch: Gruppen-Ids werden aus deutschen Bezeichnungen gebildet, Markierungen hängen an diesen Ids, und Agenten lesen die Dateien. Darum übersetzt das UI Backend-Texte erst bei der Anzeige (`serverText`, feste Texte und Muster für zusammengesetzte Meldungen in `i18n.server.en.ts`); unbekannte Texte, etwa aus einer eigenen `rules.json`, erscheinen unverändert.
 
 ## 10. Architekturentscheide
 

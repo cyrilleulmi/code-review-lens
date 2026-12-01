@@ -148,6 +148,18 @@ export class App {
 
   protected readonly prLabel = prLabel;
   protected readonly t = t;
+
+  /** Several commits are shown together: their numbers in the pull request («2, 3, 5»). */
+  protected commitNumbers(): string {
+    const no = this.store.commitNo();
+    return this.store.activeCommits().map((c) => no.get(c.sha)).join(', ');
+  }
+
+  /** … and one line per commit for the tooltip. */
+  protected commitsTitle(): string {
+    const no = this.store.commitNo();
+    return this.store.activeCommits().map((c) => `${no.get(c.sha)}  ${c.sha.substring(0, 7)}  ${c.title}`).join('\n');
+  }
   protected readonly serverText = serverText;
   protected readonly lang = lang;
   protected readonly setLang = setLang;

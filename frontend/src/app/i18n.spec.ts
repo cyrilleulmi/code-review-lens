@@ -7,7 +7,7 @@ import { KIND_LABELS as EXPECTATION_KINDS } from './expectations';
 import { BOTH_SIDES_LABEL } from './http-tests';
 import { EN } from './i18n.en';
 import { SERVER_EN } from './i18n.server.en';
-import { lang, serverText, setLang, t, translateServerText } from './i18n';
+import { DEFAULT_LANG, lang, serverText, setLang, t, translateServerText } from './i18n';
 import { EDGE_LABELS, STEP_LABELS } from './mock-boundaries';
 import { KIND_LABELS as SETUP_KINDS } from './setup-impact';
 import { ASSERTION_LABELS, LEVEL_LABELS, SCENARIO_LABELS } from './test-profile';
@@ -41,6 +41,10 @@ const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1
 
 describe('i18n', () => {
   afterEach(() => setLang('de'));
+
+  it('starts in English when the browser has no stored choice', () => {
+    expect(DEFAULT_LANG).toBe('en');
+  });
 
   it('has an English text for every German UI text', () => {
     // language names and technical labels (TS, JS, …) are the same in both languages

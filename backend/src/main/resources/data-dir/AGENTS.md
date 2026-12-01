@@ -25,6 +25,7 @@ reviews/<provider>/<owner>/<repo>/<number>/      provider: github | gitlab, or g
                        selected by name; only for `existingTests[]`; none for number 0
   related.json         which existing test files were selected and why (same as `analysis.json` → `relatedTests`)
   structure.json       cache: repository directories, file paths (`files`) and API contract `operations` at the head
+                       (`contractsVersion`: how the contracts were searched; an older file is read again)
   analysis.json        derived: segments, categories, flows (safe to delete; recomputed)
   review.json          THE ONLY REAL STATE: which changed lines are marked "ok" (per place)
   comments.json        cache of the last comment fetch (GitHub or GitLab)
@@ -131,6 +132,14 @@ Only changed lines can be marked. Valid keys per segment: `analysis.json` → `s
    for the test, or through other helpers/constants/fields; other files need import evidence), rules section
    `setupImpact.supportPaths` for test-support files. An unchanged affected test silently changed its meaning: check
    that it still asserts what its name says.
+   `codeFindings[]` (Code-Befunde; null in older analyses, empty for number 0) = what the added lines of source
+   code (no tests, nothing generated) say about themselves: `kind` (magic-string = a string literal that is compared
+   or written several times instead of having a name | magic-number = a number used in an expression | todo = TODO,
+   FIXME, XXX or HACK in a comment | debug-output = console.log, System.out.println, printStackTrace, debugger …),
+   `segmentId`, `path`, `line` (new file), `key` (line key), `code` (the line), `value` (literal, number, marker or
+   call), `count` (how often the literal is written in the added lines), `reason` (magic-string: compared |
+   repeated). Pattern-based (rules section `codeChecks`): a count, not a verdict - worth a comment where a name
+   would say what is meant.
    `specs[]` (Spec-Diff) = per changed test file (`path`, `previousPath`, file `status`) the test names as an
    outline, old against new version: `entries[]` with `name`, `suites` (enclosing suites, outermost first; JUnit:
    test class and @Nested classes), `kind` (suite | test), `status` (added | removed | changed | renamed |
