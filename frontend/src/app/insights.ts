@@ -6,7 +6,7 @@
  * All of it is computed from the analysis the backend delivers - deterministic, no AI, nothing is stored. The limits
  * of the fitness functions are FITNESS_LIMITS.
  */
-import { Commit, Component, ComponentEdge, ReviewBundle, Segment } from './api';
+import { CodeFinding, Commit, Component, ComponentEdge, ReviewBundle, Segment } from './api';
 import { serverText, t } from './i18n';
 import { AREA_IDS, areaOfSegment } from './look';
 
@@ -381,6 +381,14 @@ export interface FitnessResult {
   details: string[];
   /** id of the view (INSIGHTS, or 'coverage') that shows more; null = none */
   more: string | null;
+  /** where each line of `details` is in the code (same index); missing or null = nowhere to jump to */
+  places?: (CodePlace | null)[];
+}
+
+/** A line of a block, to jump to. */
+export interface CodePlace {
+  segmentId: string;
+  line: number;
 }
 
 /** The limits of the fitness functions: up to `ok` it is fine, up to `warn` a hint, beyond that violated. */
@@ -397,6 +405,15 @@ export const FITNESS_LIMITS = {
   fanOut: { ok: 5, warn: 8 },
   /** steps of one data flow */
   flowLength: { ok: 10, warn: 15 },
+  /** magic strings / magic numbers / TODO, FIXME … / debug output in the added lines of source code */
+  magicStrings: { ok: 0, warn: 5 },
+  magicNumbers: { ok: 0, warn: 5 },
+  todos: { ok: 0, warn: 5 },
+  debugOutput: { ok: 0, warn: 3 },
+  /** lines of the longest changed function or method (tests left out) */
+  functionLength: { ok: 50, warn: 100 },
+  /** parameters of a changed function or method */
+  parameters: { ok: 5, warn: 8 },
   /** lines of detail listed per function */
   details: 6,
 };
@@ -519,7 +536,75 @@ export function fitness(b: Pick<ReviewBundle, 'files' | 'analysis'>): FitnessRes
     details: listed(unmet.map((c) => serverText(c.label))), more: 'coverage',
   });
 
+  // what the added lines say about themselves (Code-Befunde of the backend)
+  const findings = a.codeFindings;
+  const where = (f: CodeFinding) => `${fileName(f.path)}:${f.line}`;
+  const counted = (c: { id: string; kind: CodeFinding['kind']; label: string; tip: string; limit: { ok: number; warn: number };
+    value: (n: number) => string; detail: (f: CodeFinding) => string }) => {
+    const found = (findings ?? []).filter((f) => f.kind === c.kind);
+    results.push({
+      id: c.id, label: c.label, tip: c.tip,
+      status: findings == null ? 'na' : byLimit(found.length, c.limit),
+      value: c.value(found.length), limit: t('keine; bis {warn} Hinweis', c.limit),
+      details: listed(found.map(c.detail)), places: found.slice(0, L.details).map((f) => ({ segmentId: f.segmentId, line: f.line })), more: null,
+    });
+  };
+  counted({
+    id: 'magic-strings', kind: 'magic-string', label: 'Keine Magic Strings',
+    tip: 'Zeichenketten, die im neuen Code verglichen werden (==, equals, case) oder mehrfach vorkommen, statt einen Namen zu haben. Eine Konstante oder ein Enum sagt, was gemeint ist, und ein Tippfehler fällt dem Compiler auf. Gezählt in hinzugefügten Zeilen, ohne Tests, Übersetzungen, Logging und Annotationen',
+    limit: L.magicStrings, value: (n) => n === 1 ? t('1 Magic String') : t('{n} Magic Strings', { n }),
+    detail: (f) => f.reason === 'repeated' ? t('{where}: «{value}» ({n}× geschrieben)', { where: where(f), value: f.value, n: f.count }) : t('{where}: «{value}» verglichen', { where: where(f), value: f.value }),
+  });
+  counted({
+    id: 'magic-numbers', kind: 'magic-number', label: 'Keine Magic Numbers',
+    tip: 'Zahlen, die im neuen Code in einem Ausdruck stehen (Vergleich, Rechnung, Argument), statt einen Namen zu haben. Eine Zahl, die nur eine Variable, ein Feld oder eine Eigenschaft belegt, hat ihren Namen schon; 0, 1, 2, −1, 10, 100 und 1000 zählen nicht',
+    limit: L.magicNumbers, value: (n) => n === 1 ? t('1 Magic Number') : t('{n} Magic Numbers', { n }),
+    detail: (f) => `${where(f)}: ${f.value}  ·  ${f.code}`,
+  });
+  counted({
+    id: 'todos', kind: 'todo', label: 'Keine offenen TODOs',
+    tip: 'TODO, FIXME, XXX oder HACK in einem neuen Kommentar: Arbeit, die der Pull Request ankündigt, aber nicht erledigt',
+    limit: L.todos, value: (n) => n === 1 ? t('1 offener Vermerk') : t('{n} offene Vermerke', { n }),
+    detail: (f) => `${where(f)}: ${f.code}`,
+  });
+  counted({
+    id: 'debug-output', kind: 'debug-output', label: 'Keine Debug-Ausgaben',
+    tip: 'Ausgaben, die zum Suchen eines Fehlers gedacht sind und im neuen Code stehen geblieben sind: console.log, System.out.println, printStackTrace, debugger',
+    limit: L.debugOutput, value: (n) => n === 1 ? t('1 Debug-Ausgabe') : t('{n} Debug-Ausgaben', { n }),
+    detail: (f) => `${where(f)}: ${f.code}`,
+  });
+
+  // long functions and long parameter lists, of the changed functions and methods outside of tests
+  const callables = a.segments.filter((s) => (s.symbolKind === 'method' || s.symbolKind === 'function') && s.category !== 'tests'
+    && areaOfSegment(s, areas) !== 'test');
+  const lengths = callables.filter((s) => s.startLine != null && s.endLine != null)
+    .map((s) => ({ s, n: s.endLine! - s.startLine! + 1 })).sort((x, y) => y.n - x.n);
+  const longOnes = lengths.filter((x) => x.n > L.functionLength.ok);
+  results.push({
+    id: 'function-length', label: 'Länge der Funktionen', tip: 'Zeilen der längsten geänderten Funktion oder Methode (ohne Tests). Eine lange Funktion tut meist mehreres zugleich und ist schwer am Stück zu prüfen',
+    status: lengths.length === 0 ? 'na' : byLimit(lengths[0].n, L.functionLength),
+    value: lengths.length ? t('längste Funktion: {n} Zeilen', { n: lengths[0].n }) : t('keine Funktionen geändert'), limit: upTo(L.functionLength),
+    details: listed(longOnes.map((x) => t('{name}: {n} Zeilen', { name: x.s.symbol ?? x.s.path, n: x.n }))),
+    places: longOnes.slice(0, L.details).map((x) => ({ segmentId: x.s.id, line: x.s.startLine! })), more: null,
+  });
+  // a record, a data class or a constructor lists the fields of its type: that is data, not a parameter list
+  const isType = (s: Segment) => /\b(record|class|interface|enum|struct)\b/.test(s.signature?.declaration ?? '')
+    || /(^|\.)([\w$]+)\.\2$/.test(s.symbol ?? '') || s.symbol === 'constructor' || /\.constructor$/.test(s.symbol ?? '');
+  const params = callables.filter((s) => s.signature != null && !isType(s)).map((s) => ({ s, n: s.signature!.params.length })).sort((x, y) => y.n - x.n);
+  const manyParams = params.filter((x) => x.n > L.parameters.ok);
+  results.push({
+    id: 'parameters', label: 'Parameter einer Funktion', tip: 'Parameter der geänderten Funktion oder Methode mit den meisten (ohne Tests). Viele Parameter sind leicht zu vertauschen und deuten auf ein fehlendes Objekt hin',
+    status: params.length === 0 ? 'na' : byLimit(params[0].n, L.parameters),
+    value: params.length ? t('höchstens {n} Parameter', { n: params[0].n }) : t('keine Funktionen geändert'), limit: upTo(L.parameters),
+    details: listed(manyParams.map((x) => t('{name}: {n} Parameter', { name: x.s.symbol ?? x.s.path, n: x.n }))),
+    places: manyParams.slice(0, L.details).map((x) => ({ segmentId: x.s.id, line: x.s.startLine ?? 1 })), more: null,
+  });
+
   return results;
+}
+
+function fileName(path: string): string {
+  return path.substring(path.lastIndexOf('/') + 1);
 }
 
 /** How many fitness functions are ok, warn and fail (those that do not apply are left out). */

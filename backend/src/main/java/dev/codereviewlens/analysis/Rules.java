@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Pattern-based classification rules (see resources/rules/default-rules.json). */
@@ -273,6 +274,8 @@ public final class Rules {
     public final SetupImpactRules setupImpact;
     /** Commit-Bezug der Tests: fix and test-adjustment titles, files that are no source code (see {@link CommitCheckRules}). */
     public final CommitCheckRules commitChecks;
+    /** Code-Befunde: magic strings and numbers, leftover markers and debug output (see {@link CodeCheckRules}). */
+    public final CodeCheckRules codeChecks;
     public final String hash;
 
     private Rules(List<CategoryDef> categories, List<Rule> rules, List<Rule> aspects, List<Rule> concerns,
@@ -280,7 +283,7 @@ public final class Rules {
                   TestProfileRules testProfile, CaseMatrixRules caseMatrix, RelatedTestRules relatedTests,
                   CaseCheckRules caseCheck, List<TestRule> testRules, List<Pattern> testHttpCalls,
                   HttpTestRules testHttpLinks, Map<String, SmellRule> testSmells, SetupImpactRules setupImpact,
-                  CommitCheckRules commitChecks, String hash) {
+                  CommitCheckRules commitChecks, CodeCheckRules codeChecks, String hash) {
         this.categories = categories;
         this.rules = rules;
         this.aspects = aspects;
@@ -298,7 +301,32 @@ public final class Rules {
         this.testSmells = testSmells;
         this.setupImpact = setupImpact;
         this.commitChecks = commitChecks;
+        this.codeChecks = codeChecks;
         this.hash = hash;
+    }
+
+    /**
+     * Code-Befunde (see {@link CodeChecks}), rules section "codeChecks": what the fitness functions «Keine Magic
+     * Strings», «Keine Magic Numbers», «Keine offenen TODOs» and «Keine Debug-Ausgaben» count in the added lines of
+     * source code. notCode: globs of files that are not checked (in addition to tests and to commitChecks.notCode).
+     * ignoreLines: regexes (find) on a line without its comments - such a line declares a constant, imports, logs …
+     * and is not checked for literals. ignoreBefore: regexes (find) on the code in front of a literal - an annotation,
+     * a translation or logging call. stringMinLength: shorter literals are no magic strings. stringComparedBefore /
+     * stringComparedAfter: regexes (find) on the code in front of / behind a string literal that make it a compared
+     * one (`==`, `case`, `.equals(`). stringRepeated: a literal written at least this often in the added lines is a
+     * finding, too (0 = off). stringTypedLanguages: languages whose compiler checks a comparison with a string
+     * literal against the type (TypeScript unions) - there a compared literal only counts when it is repeated. stringIgnore: regexes (whole literal) of strings that are never magic. numberAllowed:
+     * numbers that are never magic. todo: regexes (find) on the comments of a line. debugOutput: regexes (find) on the
+     * code of a line. A rules file without the section or without one of its keys uses the built-in value.
+     */
+    public record CodeCheckRules(boolean enabled, List<Pattern> notCode, List<Pattern> ignoreLines, List<Pattern> ignoreBefore,
+                                 int stringMinLength, int stringRepeated, Set<String> stringTypedLanguages,
+                                 List<Pattern> stringComparedBefore,
+                                 List<Pattern> stringComparedAfter, List<Pattern> stringIgnore, Set<String> numberAllowed,
+                                 List<Pattern> todo, List<Pattern> debugOutput) {
+        public boolean isCode(String path) {
+            return notCode.stream().noneMatch(p -> p.matcher(path).matches());
+        }
     }
 
     public static Rules parse(JsonNode root, String hash) {
@@ -313,7 +341,21 @@ public final class Rules {
                 testProfile(root.path("testProfile")), caseMatrix(root.path("caseMatrix")),
                 relatedTests(root.path("relatedTests")), caseCheck(root.path("caseCheck")), testRules(root.path("testRules")),
                 section(root, "testHttpCalls"), testHttpLinks(root.path("testHttpLinks")), testSmells(root.path("testSmells")),
-                setupImpact(root.path("setupImpact")), commitChecks(root.path("commitChecks")), hash);
+                setupImpact(root.path("setupImpact")), commitChecks(root.path("commitChecks")),
+                codeChecks(root.path("codeChecks")), hash);
+    }
+
+    /** The "codeChecks" section; every missing key is taken from the built-in rules. */
+    private static CodeCheckRules codeChecks(JsonNode node) {
+        JsonNode builtIn = defaults().path("codeChecks");
+        java.util.function.Function<String, JsonNode> key = k -> node.has(k) ? node.get(k) : builtIn.path(k);
+        return new CodeCheckRules(key.apply("enabled").asBoolean(true), patterns(key.apply("notCode"), true),
+                patterns(key.apply("ignoreLines"), false), patterns(key.apply("ignoreBefore"), false),
+                key.apply("stringMinLength").asInt(2), key.apply("stringRepeated").asInt(3),
+                Set.copyOf(strings(key.apply("stringTypedLanguages"))),
+                patterns(key.apply("stringComparedBefore"), false), patterns(key.apply("stringComparedAfter"), false),
+                patterns(key.apply("stringIgnore"), false), Set.copyOf(strings(key.apply("numberAllowed"))),
+                patterns(key.apply("todo"), false), patterns(key.apply("debugOutput"), false));
     }
 
     /** The "commitChecks" section; every missing key is taken from the built-in rules. */

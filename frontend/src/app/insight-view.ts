@@ -100,7 +100,12 @@ interface Bar {
                 @if (r.details.length) {
                   <ul class="details">
                     @for (d of r.details; track $index) {
-                      <li>{{ d }}</li>
+                      @let place = r.places?.[$index];
+                      @if (place) {
+                        <li><a href="javascript:void 0" class="place" (click)="store.revealLine(place.segmentId, place.line)" [title]="t('Zur Stelle im Code springen')">{{ d }}</a></li>
+                      } @else {
+                        <li>{{ d }}</li>
+                      }
                     }
                   </ul>
                 }
@@ -348,6 +353,9 @@ interface Bar {
     .measure { margin: 0 0 3px; font-size: 12.5px; color: var(--fg); }
     .why { margin: 0; max-width: 860px; color: var(--fg-muted); font-size: 12px; }
     .details { margin: 6px 0 0; padding-left: 18px; color: var(--fg); font: 11.5px/1.6 var(--font-code); }
+    .details li { overflow-wrap: anywhere; }
+    .details .place { color: inherit; text-decoration: none; }
+    .details .place:hover { color: var(--accent-fg); text-decoration: underline; }
     .check .ftool { flex: none; }
 
     /* matrices */

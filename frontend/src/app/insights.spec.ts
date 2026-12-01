@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Analysis, CodeCoverage, Component, ComponentEdge, FileSummary, Flow, ReviewBundle, Segment } from './api';
+import { Analysis, CodeCoverage, CodeFinding, Component, ComponentEdge, FileSummary, Flow, ReviewBundle, Segment } from './api';
 import {
   FITNESS_LIMITS, INSIGHTS, againstDirection, componentCycles, fileArea, fitness, fitnessSummary, flowMatrix, hotspots, layerMatrix, layerRank, prMetrics,
 } from './insights';
@@ -171,7 +171,8 @@ describe('fitness', () => {
 
   it('has the functions in a fixed order, each leading to a view that exists', () => {
     const results = fitness(whole);
-    expect(results.map((r) => r.id)).toEqual(['size', 'file-size', 'layers', 'cycles', 'fan-out', 'flow-length', 'tested', 'mocks', 'rules']);
+    expect(results.map((r) => r.id)).toEqual(['size', 'file-size', 'layers', 'cycles', 'fan-out', 'flow-length', 'tested', 'mocks', 'rules',
+      'magic-strings', 'magic-numbers', 'todos', 'debug-output', 'function-length', 'parameters']);
     const views = new Set([...INSIGHTS.map((i) => i.id), 'coverage']);
     expect(results.every((r) => r.more == null || views.has(r.more))).toBe(true);
   });
@@ -210,6 +211,50 @@ describe('fitness', () => {
     expect(sized(FITNESS_LIMITS.testFileSize.warn + 1).status).toBe('fail');
     // other files keep their limits next to it
     expect(sized(FITNESS_LIMITS.fileSize.warn, [file('a.ts', FITNESS_LIMITS.fileSize.ok + 1)])).toMatchObject({ status: 'warn', details: ['a.ts: 301 Zeilen'] });
+  });
+
+  it('counts what the added lines say about themselves and leads to the line', () => {
+    const finding = (kind: CodeFinding['kind'], line: number, value: string, more: Partial<CodeFinding> = {}): CodeFinding =>
+      ({ kind, segmentId: 'service.apply', path: 'core/service.java', line, key: 'N' + line, code: 'code ' + line, value, count: 1, reason: null, ...more });
+    // an analysis of an older version knows nothing about them
+    expect(byId(fitness(bundle({ segments })))['magic-strings'].status).toBe('na');
+    const none = byId(fitness(bundle({ segments, codeFindings: [] })));
+    expect(['magic-strings', 'magic-numbers', 'todos', 'debug-output'].map((id) => none[id].status)).toEqual(['ok', 'ok', 'ok', 'ok']);
+    const r = byId(fitness(bundle({
+      segments,
+      codeFindings: [
+        finding('magic-string', 3, 'OPEN', { reason: 'compared' }), finding('magic-string', 9, 'archived', { reason: 'repeated', count: 4 }),
+        ...Array.from({ length: FITNESS_LIMITS.details + 2 }, (_, i) => finding('magic-number', 20 + i, '42')),
+        finding('todo', 5, 'TODO'), finding('debug-output', 6, 'console.log'),
+      ],
+    })));
+    expect(r['magic-strings']).toMatchObject({
+      status: 'warn', value: '2 Magic Strings',
+      details: ['service.java:3: «OPEN» verglichen', 'service.java:9: «archived» (4× geschrieben)'],
+      places: [{ segmentId: 'service.apply', line: 3 }, { segmentId: 'service.apply', line: 9 }],
+    });
+    expect(r['magic-numbers'].status).toBe('fail');
+    expect(r['magic-numbers'].details).toHaveLength(FITNESS_LIMITS.details + 1);
+    expect(r['magic-numbers'].places).toHaveLength(FITNESS_LIMITS.details);
+    expect(r['todos']).toMatchObject({ status: 'warn', value: '1 offener Vermerk', details: ['service.java:5: code 5'] });
+    expect(r['debug-output']).toMatchObject({ status: 'warn', value: '1 Debug-Ausgabe' });
+  });
+
+  it('judges the longest function and the longest parameter list, tests left out', () => {
+    const param = (name: string) => ({ name, type: 'string' });
+    const fn = (id: string, lines: number, params: number, more: Partial<Segment> = {}) => segment(id, 'core/a.ts', lines, {
+      signature: { declaration: id, params: Array.from({ length: params }, (_, i) => param('p' + i)), returns: null, types: [] }, ...more,
+    });
+    const r = byId(fitness(bundle({
+      segments: [fn('short', 10, 1), fn('long', FITNESS_LIMITS.functionLength.ok + 1, FITNESS_LIMITS.parameters.warn + 1),
+        fn('hugeTest', 500, 12, { category: 'tests' }), fn('Order.Order', 12, 12),
+        fn('Model.Analysis', 20, 21, { signature: { declaration: 'public record Analysis(int a, …)', params: Array.from({ length: 21 }, (_, i) => param('p' + i)), returns: null, types: [] } })],
+    })));
+    expect(r['function-length']).toMatchObject({ status: 'warn', value: 'längste Funktion: 51 Zeilen', details: ['long: 51 Zeilen'], places: [{ segmentId: 'long', line: 1 }] });
+    expect(r['parameters']).toMatchObject({ status: 'fail', value: 'höchstens 9 Parameter', details: ['long: 9 Parameter'] });
+    const empty = byId(fitness(bundle({})));
+    expect(empty['function-length'].status).toBe('na');
+    expect(empty['parameters'].status).toBe('na');
   });
 
   it('warns about calls against the direction and fails for cycles, naming them', () => {

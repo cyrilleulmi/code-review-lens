@@ -655,6 +655,8 @@ public final class Model {
      * affect (Wirkung von Setup und Testdaten, see SetupImpact), by path and line; empty for a whole repository, null in
      * analyses of older versions. types: the types named in the signatures of the segments, as far as analysed files
      * declare them, with their fields (see TypeInfo), by path and line; null in analyses of older versions.
+     * codeFindings: magic strings and numbers, leftover TODOs and debug output in the added lines of source code
+     * (Code-Befunde, see CodeFinding), by path and line; null in analyses of older versions.
      */
     @RegisterForReflection
     public record Analysis(int schemaVersion, String generatedAt, String headSha, String rulesHash,
@@ -664,7 +666,21 @@ public final class Model {
                            List<CodeCoverage> coverage, List<SpecFile> specs, List<CaseMatrix> caseMatrices,
                            List<ExistingTest> existingTests, RelatedTests relatedTests,
                            List<MockWarning> mockWarnings, List<FlowCoverage> flowCoverage,
-                           List<RuleCheck> ruleChecks, List<SetupImpact> setupImpacts, List<TypeInfo> types) {
+                           List<RuleCheck> ruleChecks, List<SetupImpact> setupImpacts, List<TypeInfo> types,
+                           List<CodeFinding> codeFindings) {
+        public Analysis(int schemaVersion, String generatedAt, String headSha, String rulesHash,
+                        List<Segment> segments, List<Category> categories, List<Flow> flows,
+                        List<TestInfo> tests, ArchitectureInfo architecture,
+                        List<Component> components, List<ComponentEdge> componentEdges,
+                        List<CodeCoverage> coverage, List<SpecFile> specs, List<CaseMatrix> caseMatrices,
+                        List<ExistingTest> existingTests, RelatedTests relatedTests,
+                        List<MockWarning> mockWarnings, List<FlowCoverage> flowCoverage,
+                        List<RuleCheck> ruleChecks, List<SetupImpact> setupImpacts, List<TypeInfo> types) {
+            this(schemaVersion, generatedAt, headSha, rulesHash, segments, categories, flows, tests, architecture, components,
+                    componentEdges, coverage, specs, caseMatrices, existingTests, relatedTests, mockWarnings, flowCoverage,
+                    ruleChecks, setupImpacts, types, null);
+        }
+
         public Analysis(int schemaVersion, String generatedAt, String headSha, String rulesHash,
                         List<Segment> segments, List<Category> categories, List<Flow> flows,
                         List<TestInfo> tests, ArchitectureInfo architecture,
@@ -675,8 +691,23 @@ public final class Model {
                         List<RuleCheck> ruleChecks, List<SetupImpact> setupImpacts) {
             this(schemaVersion, generatedAt, headSha, rulesHash, segments, categories, flows, tests, architecture, components,
                     componentEdges, coverage, specs, caseMatrices, existingTests, relatedTests, mockWarnings, flowCoverage,
-                    ruleChecks, setupImpacts, null);
+                    ruleChecks, setupImpacts, null, null);
         }
+    }
+
+    /**
+     * A code finding: something an added line of source code says about itself (Code-Befunde, pattern-based, rules
+     * section "codeChecks"; see analysis/CodeChecks). The fitness functions count them. kind: "magic-string" (a string
+     * literal that is compared, or written several times, instead of having a name) | "magic-number" (a number used in
+     * an expression) | "todo" (TODO, FIXME, XXX or HACK in a comment) | "debug-output" (console.log,
+     * System.out.println, printStackTrace, debugger …). segmentId / path / line (new file) / key ("N<line>"): where;
+     * code: that line, trimmed. value: the literal, the number, the marker or the call (shortened to 80 characters).
+     * count: how often the literal is written in the added lines (1 for all other kinds). reason: "compared" |
+     * "repeated" for a magic string, else null.
+     */
+    @RegisterForReflection
+    public record CodeFinding(String kind, String segmentId, String path, int line, String key, String code, String value,
+                              int count, String reason) {
     }
 
     /**

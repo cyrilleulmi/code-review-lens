@@ -8,6 +8,7 @@ import dev.codereviewlens.analysis.category.SegmentFacts;
 import dev.codereviewlens.model.Model;
 import dev.codereviewlens.model.Model.Analysis;
 import dev.codereviewlens.model.Model.ApiOperation;
+import dev.codereviewlens.model.Model.CodeFinding;
 import dev.codereviewlens.model.Model.ArchitectureInfo;
 import dev.codereviewlens.model.Model.CaseMatrix;
 import dev.codereviewlens.model.Model.CaseRow;
@@ -117,7 +118,7 @@ public final class Analyzer {
     private static final Pattern API_LAYER = Pattern.compile("(?i)(resource|controller|endpoint|handler|route|/api/|/rest/|/web/)");
     private static final Pattern DOMAIN_DIR = Pattern.compile("(?i)/(domain|model|models|entity|entities)/");
     /** Bump when the analysis logic changes, so stored analyses are recomputed. */
-    public static final int VERSION = 33;
+    public static final int VERSION = 34;
 
     /** Asynchronous / framework entry points: shown as the trigger in the title of a flow that starts there. */
     private static final List<Map.Entry<Pattern, String>> TRIGGERS = List.of(
@@ -373,7 +374,9 @@ public final class Analyzer {
                 ruleChecks,
                 // the whole repository: every setup piece would be "new" and affect only new tests - nothing to warn about
                 repository ? List.of() : setupImpacts(works, specList, related, relatedSources),
-                types);
+                types,
+                // the whole repository: every line is "added" - a list of all literals of the code base, no review
+                repository ? List.of() : codeFindings(works));
     }
 
     // ------------------------------------------------------------------ signatures and the types they name
@@ -629,6 +632,36 @@ public final class Analyzer {
 
     private static boolean isTest(Work w) {
         return "tests".equals(w.category);
+    }
+
+    /**
+     * Code-Befunde ({@link CodeChecks}): the added lines of source code - a language with symbols, no test, nothing
+     * generated or configured (commitChecks.notCode, codeChecks.notCode), no path rule without symbols.
+     */
+    private List<CodeFinding> codeFindings(List<Work> works) {
+        CodeChecks checks = new CodeChecks(rules);
+        if (!checks.enabled()) {
+            return List.of();
+        }
+        List<CodeChecks.Line> lines = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Work w : works) {
+            String path = w.file.path();
+            if (w.ctx == null || isTest(w) || !Languages.hasSymbols(w.file.language()) || !checks.isCode(path)
+                    || rules.commitChecks.notCode().stream().anyMatch(p -> p.matcher(path).matches())
+                    || (w.rule != null && !w.rule.symbols())) {
+                continue;
+            }
+            CodeText text = w.ctx.text;
+            for (DiffLine d : w.changed) {
+                Integer n = d.newLine();
+                if (!"add".equals(d.type()) || n == null || n < 1 || n > text.lines.size() || !seen.add(path + "\0" + n)) {
+                    continue;
+                }
+                lines.add(new CodeChecks.Line(w.id, path, n, text.lines.get(n - 1), text.code.get(n - 1), text.visible.get(n - 1)));
+            }
+        }
+        return checks.check(lines);
     }
 
     private static boolean isTestCase(Work w) {
