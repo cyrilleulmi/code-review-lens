@@ -5,6 +5,7 @@ import { serverText, t } from './i18n';
 import { INSIGHTS, INSIGHTS_LABEL, fitness, fitnessSummary } from './insights';
 import { ReviewStore, Selection, Slot } from './review.store';
 import { acceptLevel } from './accept-boxes';
+import { LabelPart, filterTree, labelParts, matchesAll, searchTerms } from './tree-filter';
 
 type Tab = 'categories' | 'flows' | 'files' | 'commits';
 
@@ -48,6 +49,17 @@ export class ReviewTree {
     return this.store.activeCommits().map((c) => `${c.sha.substring(0, 7)}  ${c.title}`).join('\n');
   }
   protected readonly tab = signal<Tab>('categories');
+  /** The search in the tree (IntelliJ: only matching entries stay, with their path). */
+  protected readonly query = signal('');
+  protected readonly terms = computed(() => searchTerms(this.query()));
+  /** The code of every block, lower case: the search finds blocks by what they contain, too. */
+  private readonly codeOf = computed(() => {
+    const code = new Map<string, string>();
+    for (const [id, s] of this.store.segments()) {
+      code.set(id, s.lines.map((l) => l.text ?? '').join('\n').toLowerCase());
+    }
+    return code;
+  });
   private readonly collapsed = signal<ReadonlySet<string>>(new Set());
   /** The section "Übergreifende Ansichten & Informationen": always the first of the categories. */
   protected readonly insights = INSIGHTS;
@@ -179,7 +191,10 @@ export class ReviewTree {
   /** The visible rows of the active tab (tree flattened, honouring collapsed nodes). */
   protected readonly rows = computed(() => {
     const tab = this.tab();
-    const roots = tab === 'categories' ? this.categoryTree() : tab === 'flows' ? this.flowTree() : tab === 'files' ? this.fileTree() : [];
+    const all = tab === 'categories' ? this.categoryTree() : tab === 'flows' ? this.flowTree() : tab === 'files' ? this.fileTree() : [];
+    const terms = this.terms();
+    const searching = terms.length > 0;
+    const roots = searching ? filterTree(all, (n) => this.matches(n, terms)) : all;
     const out: TreeNode[] = [];
     const filtered = !!this.store.commitFilter();
     const walk = (nodes: TreeNode[]) => {
@@ -188,7 +203,8 @@ export class ReviewTree {
           continue; // nothing of the selected commit in there
         }
         out.push(n);
-        if (n.children?.length && this.isOpen(n)) {
+        // while searching, the path to every hit is open
+        if (n.children?.length && (searching || this.isOpen(n))) {
           walk(n.children);
         }
       }
@@ -196,6 +212,41 @@ export class ReviewTree {
     walk(roots);
     return out;
   });
+
+  /** Name, hint and title of an entry; for a block also its code - every term has to occur. */
+  private matches(n: TreeNode, terms: readonly string[]): boolean {
+    if (matchesAll(`${n.label} ${n.hint ?? ''} ${n.title ?? ''}`, terms)) return true;
+    if (!n.focus) return false;
+    const code = this.codeOf().get(n.focus) ?? '';
+    return terms.every((term) => code.includes(term));
+  }
+
+  /** Found only in the code of the block, not in its name: said beside it. */
+  protected foundInCode(n: TreeNode): boolean {
+    const terms = this.terms();
+    return terms.length > 0 && !!n.focus && !matchesAll(`${n.label} ${n.hint ?? ''} ${n.title ?? ''}`, terms);
+  }
+
+  /** The label with the found terms highlighted. */
+  protected parts(label: string): LabelPart[] {
+    return labelParts(label, this.terms());
+  }
+
+  /** Some entry of the section on the whole pull request matches the search. */
+  protected insightsMatch(): boolean {
+    return this.insights.some((i) => this.shownInsight(t(i.label))) || (this.store.coverage().size > 0 && this.shownInsight(t('Abdeckung')));
+  }
+
+  /** Entries of the section on the whole pull request that match the search (all without a search). */
+  protected shownInsight(label: string): boolean {
+    const terms = this.terms();
+    return !terms.length || matchesAll(label, terms);
+  }
+
+  protected clearSearch(input?: HTMLInputElement): void {
+    this.query.set('');
+    input?.blur();
+  }
 
   /** Groups in the category tab start collapsed (they can be long); categories start expanded. */
   private readonly expandedGroups = signal<ReadonlySet<string>>(new Set());

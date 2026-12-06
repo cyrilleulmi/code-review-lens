@@ -35,8 +35,17 @@
   <div class="tree"><app-commit-list [compact]="true" /></div>
 } @else {
 
+<div class="search" [class.active]="terms().length > 0">
+  <app-icon name="search" [size]="13" class="search-ico" />
+  <input #search type="search" [value]="query()" (input)="query.set(search.value)" (keydown.escape)="clearSearch(search)"
+         [placeholder]="t('Suchen: Name, Datei oder Code')" [attr.aria-label]="t('Im Baum suchen')" spellcheck="false" />
+  @if (query()) {
+    <button type="button" class="mark" (click)="clearSearch()" [title]="t('Suche löschen (Esc)')"><app-icon name="close" [size]="12" /></button>
+  }
+</div>
+
 <div class="tree" role="tree">
-  @if (tab() === 'categories') {
+  @if (tab() === 'categories' && (!terms().length || shownInsight(t(insightsLabel)) || shownInsight(t('Übersicht')) || insightsMatch())) {
     <!-- always the first section: what there is to say about the pull request as a whole -->
     <div class="row d0 insights" role="treeitem" [title]="t('Ansichten über den ganzen Pull Request: Übersicht, Komponenten, Kennzahlen, Fitness-Funktionen, Abhängigkeiten, Hotspots')"
          (click)="insightsOpen.set(!insightsOpen())">
@@ -44,14 +53,17 @@
       <app-icon name="layers" [size]="14" class="ico" />
       <span class="label">{{ t(insightsLabel) }}</span>
     </div>
-    @if (insightsOpen()) {
+    @if (insightsOpen() || terms().length) {
+      @if (shownInsight(t('Übersicht'))) {
       <div class="row d1" role="treeitem" [style.padding-left.px]="22" [class.selected]="store.selection().kind === 'overview'" (click)="store.select({ kind: 'overview' })"
            [title]="t('Der Pull Request im Überblick: Fortschritt, Review-Reihenfolge, Commits, Beschreibung und Kommentare')">
         <span class="chev"></span>
         <app-icon name="home" [size]="14" class="ico" />
         <span class="label">{{ t('Übersicht') }}</span>
       </div>
+      }
       @for (i of insights; track i.id) {
+        @if (shownInsight(t(i.label))) {
         <div class="row d1" role="treeitem" [style.padding-left.px]="22" [class.selected]="isInsight(i.id)" (click)="store.select({ kind: 'insight', id: i.id })" [title]="t(i.tip)">
           <span class="chev"></span>
           <app-icon [name]="i.icon" [size]="14" class="ico" />
@@ -70,8 +82,9 @@
             }
           }
         </div>
+        }
       }
-      @if (store.coverage().size) {
+      @if (store.coverage().size && shownInsight(t('Abdeckung'))) {
         <div class="row d1" role="treeitem" [style.padding-left.px]="22" [class.selected]="store.selection().kind === 'coverage'" (click)="store.openCoverage()"
              [title]="t('Welche geänderten Funktionen ein geänderter Test erreicht (statisch ermittelt)')">
           <span class="chev"></span>
@@ -102,9 +115,12 @@
       } @else if (n.icon) {
         <app-icon [name]="n.icon" [size]="14" class="ico" />
       }
-      <span class="label">{{ n.label }}</span>
+      <span class="label">@for (part of parts(n.label); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {{{ part.text }}}}</span>
       @if (n.hint) {
-        <span class="hint">{{ n.hint }}</span>
+        <span class="hint">@for (part of parts(n.hint); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {{{ part.text }}}}</span>
+      }
+      @if (foundInCode(n)) {
+        <span class="in-code" [title]="t('Gefunden im Code dieses Blocks')">{{ t('im Code') }}</span>
       }
       @if (n.multi) {
         <span class="multi" [title]="t(n.multi === 1 ? '{n} Block ist mehreren Orten zugewiesen (je ein Ok nötig)' : '{n} Blöcke sind mehreren Orten zugewiesen (je ein Ok nötig)', { n: n.multi })">
@@ -130,7 +146,9 @@
     </div>
   }
 </div>
-@if (store.commitFilter() && rows().length === 0) {
+@if (terms().length && rows().length === 0) {
+  <p class="off-note">{{ t('Nichts gefunden für «{query}».', { query: query().trim() }) }}</p>
+} @else if (store.commitFilter() && rows().length === 0) {
   <p class="off-note">{{ t('Dieser Commit hat hier keine Änderungen.') }}</p>
 }
 @if (tab() === 'categories' && store.disabledCategories().size) {

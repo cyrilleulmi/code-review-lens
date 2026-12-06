@@ -44,6 +44,8 @@
   --del-bg: rgba(212, 98, 98, 0.16);
   --del-bg-ok: rgba(212, 98, 98, 0.06);
   --del-fg: #d46c6c;
+  /* found text: search in the review tree */
+  --search-hit: rgba(214, 170, 60, 0.38);
 
   /* Mock-Grenzen: what the tests really execute in a flow (step box, connections, legend) */
   --run-tested: var(--ok);
@@ -191,6 +193,7 @@
   --del-bg: rgba(224, 73, 73, 0.12);
   --del-bg-ok: rgba(224, 73, 73, 0.05);
   --del-fg: #c7222d;
+  --search-hit: rgba(250, 205, 60, 0.5);
 
   --spec-changed: #2e63cf;
   --spec-renamed: #8a46b8;

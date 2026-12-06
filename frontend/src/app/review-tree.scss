@@ -251,3 +251,54 @@
     background: color-mix(in srgb, var(--del-fg) 34%, transparent);
   }
 }
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 8px 2px;
+  padding: 0 4px 0 8px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-editor);
+
+  &:focus-within {
+    border-color: var(--accent);
+  }
+
+  .search-ico {
+    color: var(--fg-muted);
+    flex: none;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+}
+
+.row mark {
+  background: var(--search-hit);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.in-code {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  color: var(--fg-muted);
+  font-size: 10.5px;
+}
