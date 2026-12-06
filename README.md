@@ -124,8 +124,13 @@ line to comment on all lines in between. **Ctrl+Enter** keeps it as a **draft**,
 (overview or toolbar) sends all drafts together – on GitHub as one review, so the author gets one notification.
 **Ctrl+Shift+Enter** publishes a comment right away. Comments, the description and Markdown files are rendered as
 Markdown (with Mermaid diagrams). Existing comments and threads are shown at their line, you can reply right there.
-While a pull request is open, the tool checks the host every minute: new comments show up at once, and the reload
-button lights up when there are new commits.
+While a pull request is open, the tool checks the host every minute: new comments show up at once; when there are new
+commits, the reload button lights up and a warning banner at the top names the loaded and the latest state, with
+«Reload now».
+
+A changed **Markdown file** is shown rendered, with its changes in colour: new blocks green, changed ones with the changed
+words marked, removed ones as a marker. A click on a change shows its source diff. Code blocks of Markdown files elsewhere
+(categories, flows) have a «Preview» button that renders the whole file with the changes of that block outlined.
 
 ![Writing a comment](docs/img/comment.png)
 
@@ -274,6 +279,7 @@ cd frontend && npm start              # UI on :4200, /api is proxied to :8080
 |---|---|
 | Open a PR/MR | Tool window «Pull/Merge Requests» (Alt+1), filter *All / Mine / Review*, or paste a URL + Enter |
 | Navigate | Tool window «Review» (Alt+2): tabs *Categories / Flows / Files / Commits* |
+| Search the tree | Search field in the «Review» window: like IntelliJ, only matching entries stay (with their path), matched in name, hint and code; Esc clears it |
 | Check off a line | Box in the gutter, one per place of the line: the first one applies to the place shown, a click on another accepts the line everywhere. **Shift-click** marks a range. Green = accepted here, blue = everywhere |
 | Check off a block / group / flow | «Block ok», ✓ button in the tree (on hover), «Mark the whole flow as ok»; next to them «Block ok everywhere» / «Flow ok everywhere» |
 | Comment | Speech bubble in the gutter (lines in the diff only), Shift-click for several lines; Ctrl+Enter keeps a draft, «Publish all» sends the drafts, Ctrl+Shift+Enter publishes at once; on GitLab «Resolve thread» / «Unresolve thread» |
@@ -292,7 +298,7 @@ cd frontend && npm start              # UI on :4200, /api is proxied to :8080
 | Several places | «n places» in the block header (✓ = OK there, a click jumps there) |
 | Tests | Category *Tests*: specification, coverage, cases, test profile, case matrix, smells; in the code «Tested by …» / «Tests …» |
 | Whole repository | Folder button in the toolbar, «Analyse whole repository» on the overview, or a repository URL in the search field |
-| Commits | Review window → *Commits* or overview: a click shows only that commit's changes, the check box (or Ctrl/Cmd + click, Shift + click) adds further commits; ← → in the toolbar, × shows everything again |
+| Commits | Review window → *Commits* (newest on top, as in a git log) or overview: a click shows only that commit's changes, the check box (or Ctrl/Cmd + click, Shift + click) adds further commits; ← → in the toolbar, × shows everything again |
 | Blame | Toolbar button (lines icon): date, author and PR commit per line; a click filters to that commit |
 | Connections | Top of the «Pull/Merge Requests» list: «All» and one row per connection filter the list, a gear per connection opens its form (URL, token, SSO cookie; test, save), «Add connection» for another GitHub or GitLab host; also via the plug button in the toolbar |
 | Theme / language | Contrast button (dark/light) and *DE \| EN* switch in the toolbar, stored per browser |
