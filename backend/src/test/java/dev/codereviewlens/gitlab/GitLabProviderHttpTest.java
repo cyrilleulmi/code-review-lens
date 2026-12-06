@@ -6,7 +6,13 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import dev.codereviewlens.github.GitHubProvider;
+import com.fasterxml.jackson.databind.JsonNode;
 import dev.codereviewlens.model.Model.Comment;
+import dev.codereviewlens.model.Model.DiffFile;
+import dev.codereviewlens.model.Model.DiffLine;
+import dev.codereviewlens.model.Model.Hunk;
+import dev.codereviewlens.model.Model.NewComment;
+import dev.codereviewlens.model.Model.PullRequestInfo;
 import dev.codereviewlens.model.Model.Connection;
 import dev.codereviewlens.model.Model.ConnectionRequest;
 import dev.codereviewlens.model.Model.MergeOptions;
@@ -37,6 +43,8 @@ class GitLabProviderHttpTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final PrRef MR = new PrRef("gitlab", "acme", "shop", 7);
+    private static final Snapshot SNAPSHOT_FOR_COMMENTS = new Snapshot(1, "", new PullRequestInfo("gitlab", "acme", "shop", 7,
+            "", "", "", "", false, "open", "main", "f", "base1", "head1", "", "", 0, 0, 0, null), List.of());
 
     private HttpServer server;
     private final List<HttpExchange> requests = new CopyOnWriteArrayList<>();
@@ -257,10 +265,70 @@ class GitLabProviderHttpTest {
     }
 
     @Test
+    void readsTheFirstLineOfACommentOnSeveralLines() {
+        List<Comment> comments = provider().comments(MR);
+
+        assertNull(comments.get(0).startLine());
+        assertEquals("N20", comments.get(2).key());
+        assertEquals(17, comments.get(2).startLine());
+        assertEquals("N17", comments.get(2).startKey());
+    }
+
+    @Test
+    void postsACommentOnSeveralLinesWithItsLineRange() throws Exception {
+        // old 10..12, new 10..13: ctx 10, del O11, add N11, add N12, ctx O12/N13
+        Hunk hunk = new Hunk(0, "@@", 10, 3, 10, 4, List.of(
+                new DiffLine("ctx", 10, 10, null, "a"), new DiffLine("del", 11, null, "O11", "b"),
+                new DiffLine("add", null, 11, "N11", "c"), new DiffLine("add", null, 12, "N12", "d"),
+                new DiffLine("ctx", 12, 13, null, "e")));
+        Snapshot snapshot = new Snapshot(1, "", new PullRequestInfo("gitlab", "acme", "shop", 7, "", "", "", "", false,
+                "open", "main", "f", "base1", "head1", "", "", 0, 0, 0, "start1"),
+                List.of(new DiffFile("src/a.ts", null, "modified", 2, 1, "ts", false, List.of(hunk))));
+
+        provider().postComment(MR, snapshot, new NewComment("src/a.ts", 12, "RIGHT", "two lines", null, null, 12,
+                11, "LEFT", 11, null));
+
+        JsonNode position = MAPPER.readTree(bodies.get(0)).path("position");
+        assertEquals(12, position.path("new_line").asInt());
+        JsonNode start = position.path("line_range").path("start");
+        JsonNode end = position.path("line_range").path("end");
+        String file = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-1")
+                .digest("src/a.ts".getBytes(StandardCharsets.UTF_8)));
+        assertEquals(file + "_11_11", start.path("line_code").asText());
+        assertEquals("old", start.path("type").asText());
+        assertEquals(11, start.path("old_line").asInt());
+        assertFalse(start.has("new_line"));
+        // the second added line stands in front of old line 12
+        assertEquals(file + "_12_12", end.path("line_code").asText());
+        assertEquals("new", end.path("type").asText());
+        assertEquals(12, end.path("new_line").asInt());
+    }
+
+    @Test
+    void aCommentOnOneLineHasNoLineRange() throws Exception {
+        provider().postComment(MR, SNAPSHOT_FOR_COMMENTS, new NewComment("f1.txt", 3, "RIGHT", "one", null, null, 3,
+                null, null, null, null));
+
+        assertFalse(MAPPER.readTree(bodies.get(0)).path("position").has("line_range"));
+    }
+
+    @Test
     void readsTheHeadOfTheMergeRequest() {
         mr.putObject("diff_refs").put("head_sha", "head2");
 
         assertEquals(Optional.of("head2"), provider().headSha(MR));
+    }
+
+    @Test
+    void publishesDraftsOneAfterTheOther() {
+        List<Integer> posted = new java.util.ArrayList<>();
+
+        provider().publish(MR, SNAPSHOT_FOR_COMMENTS, List.of(
+                new NewComment(null, null, null, "first", null, null, null, null, null, null, null),
+                new NewComment(null, null, null, "second", null, null, null, null, null, null, null)), posted::add);
+
+        assertEquals(List.of(0, 1), posted);
+        assertEquals(List.of("POST /notes", "POST /notes"), calls());
     }
 
     @Test
@@ -417,7 +485,7 @@ class GitLabProviderHttpTest {
             return diffPage(exchange.getRequestURI().getRawQuery()).toString();
         }
         if (path.endsWith("/discussions")) {
-            return discussions().toString();
+            return exchange.getRequestMethod().equals("POST") ? discussions().get(0).toString() : discussions().toString();
         }
         return path.endsWith("/approvals") ? approvals.toString() : mr.toString();
     }
@@ -448,7 +516,8 @@ class GitLabProviderHttpTest {
         note(open, 2, "open", "2026-11-19T10:01:00Z").put("resolvable", true).put("resolved", false);
         ArrayNode done = result.addObject().put("id", "t-done").putArray("notes");
         note(done, 3, "done", "2026-11-19T10:02:00Z").put("resolvable", true).put("resolved", true)
-                .putObject("position").put("position_type", "text").put("new_path", "f1.txt").put("new_line", 20);
+                .putObject("position").put("position_type", "text").put("new_path", "f1.txt").put("new_line", 20)
+                .putObject("line_range").putObject("start").put("type", "new").put("new_line", 17);
         ArrayNode plain = result.addObject().put("id", "t-plain").put("individual_note", true).putArray("notes");
         note(plain, 4, "plain", "2026-11-19T10:03:00Z").put("resolvable", false);
         return result;

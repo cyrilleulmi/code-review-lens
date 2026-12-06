@@ -82,7 +82,11 @@ Alle PR-Endpunkte unter `/api/prs/{provider}/{owner}/{repo}/{number}`; `provider
 | PUT | `…/{number}/approval` | `{"approved":true}` genehmigt den PR sofort auf dem Host, `false` zieht die Genehmigung zurück. Antwort: neuer Stand. Genehmigt wird nur der geladene Head; hat der Host neuere Commits → 409. Nur GitLab; sonst 400. |
 | POST | `…/{number}/merge` | Mergt den PR sofort (nicht umkehrbar). Body `{}` oder `{"squash":…,"removeSourceBranch":…}` (ohne Angabe: wie im PR eingestellt). Antwort: neuer Stand. Nur der geladene Head; neuere Commits oder Ablehnung durch den Host → 409 mit Grund. Nur GitLab; sonst 400. |
 | PUT | `…/{number}/threads/{thread}/resolved` | `{"resolved":true}` löst einen Thread sofort auf dem Host auf, `false` öffnet ihn wieder. Antwort: alle Kommentare im neuen Stand. Nur GitLab; sonst 400. |
-| POST | `…/{number}/comments` | Kommentar sofort veröffentlichen: inline `{path,line,side,body}` (+ `oldLine`/`newLine` für Kontextzeilen, von GitLab benötigt), Antwort `{inReplyTo,body}`, allgemein `{body}` |
+| POST | `…/{number}/comments` | Kommentar sofort veröffentlichen: inline `{path,line,side,body}` (+ `oldLine`/`newLine` für Kontextzeilen, von GitLab benötigt; über mehrere Zeilen dazu die erste Zeile als `startLine`, `startSide`, `startOldLine`, `startNewLine`), Antwort `{inReplyTo,body}`, allgemein `{body}` |
+| GET | `…/{number}/drafts` | Entwürfe (`drafts.json`), älteste zuerst: `{id, createdAt, comment}`, `comment` wie bei `POST …/comments` |
+| POST | `…/{number}/drafts` | Kommentar als Entwurf speichern (Body wie `POST …/comments`). Antwort: alle Entwürfe |
+| PUT / DELETE | `…/{number}/drafts/{id}` | Text eines Entwurfs ändern (`{"body":…}`) bzw. Entwurf löschen. Antwort: alle Entwürfe |
+| POST | `…/{number}/drafts/publish` | Alle Entwürfe auf dem Host veröffentlichen (GitHub: neue Inline-Kommentare als ein Review). Antwort: `{published, drafts, comments, error}` – `drafts` sind die übrigen (nach einem Fehler), `error` der Grund auf Deutsch |
 
 Fehler kommen als `{"message": "…"}` mit passendem HTTP-Status.
 

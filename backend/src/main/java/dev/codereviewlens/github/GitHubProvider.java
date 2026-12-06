@@ -43,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -510,9 +511,47 @@ public class GitHubProvider extends HostProvider {
         if (c.path() == null || c.line() == null) {
             return issueComment(postJson(repoBase + "/issues/" + ref.number() + "/comments", body));
         }
-        body.put("commit_id", snapshot.pr().headSha()).put("path", c.path()).put("line", c.line())
-                .put("side", c.side() == null ? "RIGHT" : c.side());
+        body.put("commit_id", snapshot.pr().headSha());
+        position(body, c);
         return reviewComment(postJson(repoBase + "/pulls/" + ref.number() + "/comments", body));
+    }
+
+    /** Where an inline comment goes: path, line and side, and for several lines start_line and start_side. */
+    private static void position(ObjectNode body, NewComment c) {
+        body.put("path", c.path()).put("line", c.line()).put("side", c.side() == null ? "RIGHT" : c.side());
+        if (c.multiLine()) {
+            body.put("start_line", c.startLine()).put("start_side", c.startSide() == null ? "RIGHT" : c.startSide());
+        }
+    }
+
+    /**
+     * New inline comments go out as one review ("Comment", no verdict): the author gets one notification instead of
+     * one per comment, and either all of them are on GitHub or none. Replies and general comments cannot be part of
+     * a review and are posted one by one before.
+     */
+    @Override
+    public void publish(PrRef ref, Snapshot snapshot, List<NewComment> comments, IntConsumer posted) {
+        List<Integer> inline = new ArrayList<>();
+        for (int i = 0; i < comments.size(); i++) {
+            NewComment c = comments.get(i);
+            if (c.inReplyTo() == null && c.path() != null && c.line() != null) {
+                inline.add(i);
+            } else {
+                postComment(ref, snapshot, c);
+                posted.accept(i);
+            }
+        }
+        if (inline.isEmpty()) {
+            return;
+        }
+        ObjectNode review = mapper.createObjectNode().put("commit_id", snapshot.pr().headSha()).put("event", "COMMENT");
+        var list = review.putArray("comments");
+        for (int i : inline) {
+            ObjectNode c = list.addObject().put("body", comments.get(i).body());
+            position(c, comments.get(i));
+        }
+        postJson("/repos/" + ref.owner() + "/" + ref.repo() + "/pulls/" + ref.number() + "/reviews", review);
+        inline.forEach(posted::accept);
     }
 
     @Override
@@ -525,16 +564,18 @@ public class GitHubProvider extends HostProvider {
         Integer line = c.hasNonNull("line") ? c.get("line").asInt() : null;
         String side = c.path("side").asText("RIGHT");
         String key = line == null ? null : ("LEFT".equals(side) ? "O" : "N") + line;
+        Integer startLine = c.hasNonNull("start_line") ? c.get("start_line").asInt() : null;
+        String startKey = startLine == null ? null : ("LEFT".equals(c.path("start_side").asText(side)) ? "O" : "N") + startLine;
         return new Comment(c.path("id").asLong(), "review", c.path("path").asText(null), line, side, key,
                 c.path("body").asText(), c.path("user").path("login").asText(), c.path("user").path("avatar_url").asText(null),
                 c.path("created_at").asText(), c.path("html_url").asText(),
-                c.hasNonNull("in_reply_to_id") ? c.get("in_reply_to_id").asLong() : null, null, null);
+                c.hasNonNull("in_reply_to_id") ? c.get("in_reply_to_id").asLong() : null, null, null, startLine, startKey);
     }
 
     private Comment issueComment(JsonNode c) {
         return new Comment(c.path("id").asLong(), "issue", null, null, null, null, c.path("body").asText(),
                 c.path("user").path("login").asText(), c.path("user").path("avatar_url").asText(null),
-                c.path("created_at").asText(), c.path("html_url").asText(), null, null, null);
+                c.path("created_at").asText(), c.path("html_url").asText(), null, null, null, null, null);
     }
 
     // ---------------------------------------------------------------- http

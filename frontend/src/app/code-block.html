@@ -150,7 +150,7 @@
               @let byOtherCommit = otherCommit(line);
               <div [class]="'side t-' + line.type + ' s-' + c.side" [class.unfolded]="row.unfolded" [class.ok]="c.main && line.own && !byOtherCommit && isOk(line)"
                    [class.foreign]="!line.own && line.type !== 'ctx'" [class.other-commit]="byOtherCommit" [class.has-refs]="c.main && !!line.refs?.length"
-                   [class.lead]="first && !!lead" [style.--lead]="first ? lead : null">
+                   [class.lead]="first && !!lead" [style.--lead]="first ? lead : null" [class.commenting]="c.main && !!line.key && commentLines().has(line.key)">
                 <span class="g-check">
                   @if (c.main && !byOtherCommit) {
                     @if (boxes().get(i); as bx) {
@@ -181,7 +181,8 @@
                 }
                 <span class="g-act">
                   @if (c.main && line.inDiff && line.key && !store.isRepo()) {
-                    <button type="button" class="add-comment" (click)="openEditor(line)" [title]="t('Kommentar auf {host}', { host: store.provider().label })">
+                    <button type="button" class="add-comment" (click)="openEditor(line, $event)"
+                            [title]="t('Kommentar auf {host} (Shift-Klick: bis hierher, mehrere Zeilen)', { host: store.provider().label })">
                       <app-icon name="comment" [size]="12" />
                     </button>
                   }
@@ -260,21 +261,21 @@
                       }
                       <div>
                         <div class="meta"><b>{{ cm.author }}</b> · {{ time(cm.createdAt) }}
+                          @if (cm.id === th.root.id && rangeLabel(cm); as r) {
+                            · <span class="range">{{ r }}</span>
+                          }
                           <a [href]="cm.url" target="_blank" rel="noopener" [title]="t('Auf {host} öffnen', { host: store.provider().label })"><app-icon name="external" [size]="11" /></a>
                         </div>
-                        <div class="body">{{ cm.body }}</div>
+                        <app-markdown class="body" [text]="cm.body" [breaks]="true" />
                       </div>
                     </div>
                   }
+                  @for (d of replyDrafts().get(th.root.id) ?? []; track d.id) {
+                    <app-draft-card class="reply-draft" [draft]="d" />
+                  }
                   @if (replyTo() === th.root.id) {
-                    <div class="editor">
-                      <textarea rows="3" [placeholder]="t('Antwort … (Ctrl+Enter: senden, Esc: abbrechen)')" [value]="draft()"
-                                (input)="input($event)" (keydown)="keydown($event, null)" autofocus></textarea>
-                      <div class="actions">
-                        <button type="button" class="btn" (click)="cancel()">{{ t('Abbrechen') }}</button>
-                        <button type="button" class="btn primary" [disabled]="sending() || !draft().trim()" (click)="submit(null)">{{ t('Antworten') }}</button>
-                      </div>
-                    </div>
+                    <app-comment-editor class="editor" [placeholder]="t('Antwort … (Ctrl+Enter: als Entwurf, Ctrl+Shift+Enter: sofort, Esc: abbrechen)')"
+                                        [host]="store.provider().label" [busy]="sending()" (submitted)="submit(null, $event)" (cancelled)="cancel()" />
                   } @else {
                     <div class="thread-actions">
                       <button type="button" class="reply" (click)="openReply(th)">{{ t('Antworten') }}</button>
@@ -290,18 +291,19 @@
               }
             }
 
+            @if (line.key && (line.own || line.type === 'ctx')) {
+              @for (d of lineDrafts().get(line.key) ?? []; track d.id) {
+                <div class="thread draft" [class.right]="c.side === 'new'">
+                  <app-draft-card [draft]="d" />
+                </div>
+              }
+            }
+
             @if (editorKey() === line.key && line.key) {
               <div class="thread new" [class.right]="c.side === 'new'">
-                <div class="editor">
-                  <textarea rows="3" [placeholder]="t('Kommentar zu Zeile {line} – wird sofort auf {host} veröffentlicht (Ctrl+Enter)', { line: line.newLine ?? line.oldLine, host: store.provider().label })"
-                            [value]="draft()" (input)="input($event)" (keydown)="keydown($event, line)" autofocus></textarea>
-                  <div class="actions">
-                    <button type="button" class="btn" (click)="cancel()">{{ t('Abbrechen') }}</button>
-                    <button type="button" class="btn primary" [disabled]="sending() || !draft().trim()" (click)="submit(line)">
-                      {{ sending() ? t('Sende …') : t('Kommentieren') }}
-                    </button>
-                  </div>
-                </div>
+                <app-comment-editor class="editor" [label]="editorLabel(line)"
+                                    [placeholder]="t('Kommentar … (Ctrl+Enter: als Entwurf, Ctrl+Shift+Enter: sofort auf {host}, Esc: abbrechen)', { host: store.provider().label })"
+                                    [host]="store.provider().label" [busy]="sending()" (submitted)="submit(line, $event)" (cancelled)="cancel()" />
               </div>
             }
           }

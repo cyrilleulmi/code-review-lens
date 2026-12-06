@@ -170,16 +170,35 @@
               </button>
             }
           </div>
-          <div class="cbody">{{ c.body }}</div>
+          <app-markdown class="cbody" [text]="c.body" [breaks]="true" />
         </div>
       </div>
     } @empty {
       <p class="muted">{{ t('Noch keine allgemeinen Kommentare.') }}</p>
     }
-    <div class="editor">
-      <textarea rows="3" [placeholder]="t('Allgemeiner Kommentar zum {noun} – wird sofort auf {host} veröffentlicht', { noun: store.provider().noun, host: store.provider().label })" [value]="draft()" (input)="input($event)"></textarea>
-      <button type="button" class="btn primary" [disabled]="sending() || !draft().trim()" (click)="send()">{{ t('Kommentieren') }}</button>
-    </div>
+    <app-comment-editor class="editor" [cancelable]="false" [host]="store.provider().label" [busy]="sending()"
+                        [placeholder]="t('Allgemeiner Kommentar zum {noun} (Ctrl+Enter: als Entwurf, Ctrl+Shift+Enter: sofort auf {host})', { noun: store.provider().noun, host: store.provider().label })"
+                        (submitted)="send($event)" />
+
+    @if (store.drafts().length) {
+      <h2 class="drafts-head">
+        {{ t('Entwürfe') }} <span class="count">{{ store.drafts().length }}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn primary" [disabled]="store.publishing()" (click)="store.publishDrafts()"
+                [title]="t('Alle Entwürfe auf {host} veröffentlichen', { host: store.provider().label })">
+          {{ store.publishing() ? t('Veröffentliche …') : t('Alle veröffentlichen') }}</button>
+      </h2>
+      @for (d of store.drafts(); track d.id) {
+        <div class="draft-item">
+          @if (d.comment.path || d.comment.inReplyTo != null) {
+            <button type="button" class="draft-place" (click)="openDraft(d)">{{ draftPlace(d) }}</button>
+          } @else {
+            <span class="draft-place plain">{{ draftPlace(d) }}</span>
+          }
+          <app-draft-card [draft]="d" />
+        </div>
+      }
+    }
 
     @if (log().length) {
       <h2>{{ t('Letzte Markierungen') }}</h2>

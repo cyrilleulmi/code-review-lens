@@ -167,7 +167,7 @@ button.pr-title {
   }
 }
 
-/* comments that came in */
+/* drafts to publish, comments that came in */
 .tb-pill {
   display: inline-flex;
   align-items: center;
@@ -186,6 +186,10 @@ button.pr-title {
 
   &:hover {
     background: var(--bg-hover);
+  }
+
+  &.draft {
+    border-color: var(--warn);
   }
 
   &:disabled {

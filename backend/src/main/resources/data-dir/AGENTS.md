@@ -29,6 +29,8 @@ reviews/<provider>/<owner>/<repo>/<number>/      provider: github | gitlab, or g
   analysis.json        derived: segments, categories, flows (safe to delete; recomputed)
   review.json          THE ONLY REAL STATE: which changed lines are marked "ok" (per place)
   comments.json        cache of the last comment fetch (GitHub or GitLab)
+  drafts.json          comments written in CodeReviewLens and NOT yet published: [{id, createdAt, comment}], comment
+                       as for POST …/comments; absent when there are none. The UI re-reads it when the window gets the focus
   commits.json         derived: the PR's commits (oldest first) and `lines` path -> line key -> commit sha
                        (added line: commit that last wrote it; deleted line: commit that removed it), and
                        `findings[]` (Commit-Bezug der Tests, see below)
@@ -238,5 +240,9 @@ Leave `reload` as it is when you edit the file; to review only what is new, mark
   again); `thread` and `resolved` are fields of each comment (`resolved` null: the thread cannot be resolved)
 * `GET  …/comments`, `POST …/comments` – comments; POST publishes IMMEDIATELY on GitHub/GitLab:
   inline `{"path":"src/a.ts","line":12,"side":"RIGHT","body":"…"}`, reply `{"inReplyTo":123,"body":"…"}`,
-  general `{"body":"…"}`. For unchanged context lines also send `oldLine` and `newLine` (GitLab needs both).
-  Only comment when the user asked you to.
+  general `{"body":"…"}`. For unchanged context lines also send `oldLine` and `newLine` (GitLab needs both). A comment
+  on several lines names its last line as above and its first as `startLine`, `startSide` (and `startOldLine`,
+  `startNewLine`); comments read back carry `startLine`/`startKey`. Only comment when the user asked you to.
+* `GET  …/drafts`, `POST …/drafts` (body as for POST …/comments), `PUT …/drafts/{id}` with `{"body":"…"}`,
+  `DELETE …/drafts/{id}` – drafts, only visible in CodeReviewLens; prefer a draft when you write a review comment, the
+  user publishes it. `POST …/drafts/publish` publishes ALL drafts on the host (only when the user asked for exactly that)

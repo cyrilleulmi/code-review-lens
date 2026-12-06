@@ -168,7 +168,7 @@ Das UI ist eine einzige Angular-Anwendung ohne Router-Bibliothek; der Zustand li
 | `review.store.ts` | Laden (PR-Liste, Bundle, Kommentare, Commits, Blame), Auswahl + Hash-Routing, Markieren (optimistisch, danach Server-Antwort), Fortschritt pro Slot, Commit-Filter, Kategorien ein/aus. |
 | Shell (`app.*`) | IntelliJ-«New UI»: Toolbar, Tool-Window-Stripe, Breadcrumbs, Statusleiste, Alt+1/Alt+2. |
 | Ansichten | `overview`, `group-view`, `flow-view`, `component-diagram`, `test-overview`, `pr-list`, `review-tree`, `commit-list`. Die Flow-Ansicht wird über `category.view == "flow"` gewählt, nie über die Kategorie-Id. |
-| `code-block.*` | Ein Segment an einem Ort: Gutter (Blame, Häkchen, Zeilennummern, Kommentar), Highlighting, Aufruf-Chips, Hinweise. |
+| `code-block.*` | Ein Segment an einem Ort: Gutter (Blame, Häkchen, Zeilennummern, Kommentar – auch über mehrere Zeilen), Highlighting, Aufruf-Chips, Hinweise, Threads und Entwürfe. |
 | `acceptance.ts` | Spiegel von `LineAcceptance.java`. |
 | `look.ts`, `styles.scss`, `theme.ts` | Farb-Tokens (Schichten, Sprachen, Kanten, Syntax) für Dark und Light; keine Hex-Werte in Komponenten. `theme.ts` schaltet das Theme um. |
 | `i18n.*` | Sprache des UI (Deutsch / Englisch) als Signal: `t('deutscher Text')` übersetzt UI-Texte (`i18n.en.ts`), `serverText()` die deutschen Texte aus dem Backend nur für die Anzeige (`i18n.server.en.ts`). |
@@ -307,7 +307,7 @@ Die Reihenfolge ist die von `Analyzer.analyze`; die Nummern entsprechen den Absc
 | Tokens | Aus Config → Env → CLI (`gh`/`glab`), nur im Speicher, nie in Logs. Ausnahme: Token und Cookie, die im Bereich «Verbindungen» gespeichert werden, stehen im Klartext in `<data>/connections.json` (auf POSIX nur für den Besitzer lesbar, weil die Datei über `Files.createTempFile` entsteht); die API gibt sie nie zurück. Token und Cookie gelten nur für die URL, für die sie gesetzt wurden: die der Startkonfiguration gehen nie an eine im UI eingetragene URL, eine neue URL verwirft die gespeicherten. Kommentare laufen unter dem Konto der Person, die das Tool startet. |
 | TLS | Anfragen an Code-Hosts prüfen das Zertifikat gegen die Standard-Zertifikate der Laufzeit plus die zusätzlich vertrauten (`scr.tls.ca-certs`, `<data>/certificates`). Ein Zertifikat wird nur auf ausdrücklichen Wunsch vertraut (Fingerabdruck im UI gezeigt). Die Prüfung lässt sich pro Host ausschalten (`scr.tls.insecure-hosts`, `tls.json`) – verschlüsselt, aber nicht gegen Man-in-the-Middle geschützt; das UI warnt davor. |
 | Dateisystem | Alle Pfade aus PR-Daten gehen durch `DataStore.resolveInside` (kein Path-Traversal aus Dateinamen im Diff). |
-| Fremdinhalte | Code und Kommentare werden als Text bzw. durch highlight.js escaped angezeigt, Markdown wird nicht gerendert (A7). |
+| Fremdinhalte | Code wird durch highlight.js escaped angezeigt. Markdown (Kommentare, PR-Beschreibung, Markdown-Dateien) wird gerendert und mit DOMPurify bereinigt: keine Skripte, Event-Handler, Formulare, Inline-Styles; Links öffnen in einem neuen Tab ohne Zugriff auf die Seite. Mermaid läuft mit `securityLevel: 'strict'` (A7). |
 
 Offene Punkte (z. B. DNS-Rebinding gegen `127.0.0.1`) stehen in [11-verbesserungen.md](11-verbesserungen.md).
 
@@ -356,7 +356,7 @@ Kurzform; die Begründung steht jeweils in der verlinkten Stelle.
 | AD-10 | **Ganzes Repo = PR mit nur neuen Dateien** (`number` 0) | Eigene Analyse für Repos | Gleiche Pipeline, gleiche UI, gleiche Datei-Formate | Kommentare entfallen; sehr grosse Repos werden begrenzt (5000 Dateien). |
 | AD-11 | **UI eingebettet, Hash-Routing** | Separater Webserver, Server-Routen | Ein Binary, keine Routen im Backend (C3) | Keine Deep-Links mit Pfad-Routing. |
 | AD-12 | **Native mit Mandrel im Docker-Build** | JVM-Image, lokales GraalVM | Kleines Image, schneller Start, keine lokale Toolchain | Längerer Build; Reflection muss bewusst registriert werden. |
-| AD-13 | **Kommentare sofort veröffentlichen** | Pending Review | Wunsch aus dem Kick-off | Kein Sammeln, kein Approve (A5). |
+| AD-13 | **Kommentare als lokale Entwürfe, gesammelt veröffentlicht** (`drafts.json`; auf GitHub ein Review) | Pending Review bzw. Draft Notes beim Host; alles sofort veröffentlichen (bis 1.0) | Entwürfe überleben Neustarts, Agenten können sie lesen und schreiben, ein Weg für beide Hosts | Was beim Host als Entwurf liegt, sieht CodeReviewLens nicht (A5). |
 | AD-14 | **Verbindung im UI als Schicht über der Startkonfiguration** (`connections.json`, Feld für Feld) | Nur Startkonfiguration; UI ersetzt die Startkonfiguration ganz | Einrichten ohne Neustart und ohne Umgebungsvariablen, bestehende Setups (Env, Docker) laufen unverändert weiter, «zurücksetzen» führt immer zur Startkonfiguration | Gespeicherte Geheimnisse im Datenverzeichnis, das auch Agenten lesen; weiterhin nur eine GitLab-Instanz (A9c). |
 | AD-15 | **Eigenes Vertrauen in Zertifikate im Prozess** (`tls`: Standard-Zertifikate + zusätzliche, Hosts ohne Prüfung; im Betrieb austauschbar) | Nur `javax.net.ssl.trustStore` beim Start; Zertifikat in den Truststore des Images bauen | Firmen-CA ohne Neustart und ohne eigenen Truststore (auch im nativen Image: Datei ins Datenverzeichnis legen oder im UI vertrauen); der Standard-Truststore gilt weiter | Eigene Logik für Vertrauen; «ohne Prüfung» ist bewusst möglich und muss im UI deutlich als unsicher markiert sein. |
 

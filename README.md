@@ -14,8 +14,8 @@ hunks) and sorts them so you review what belongs together, in the order it runs:
    which components it tests and which code it reaches directly or indirectly.
 
 Every changed line can be **checked off** – one by one, as a block, a group, a flow or a whole category. The marks live
-**locally** in JSON files that agents can read and write too. Comments, resolved threads, approvals and merges go
-**straight** to GitHub or GitLab.
+**locally** in JSON files that agents can read and write too. Comments start as local drafts and go to GitHub or
+GitLab together when you publish them; resolved threads, approvals and merges go **straight** to the host.
 
 The analysis is deterministic and pattern-based: no AI, no code leaves your machine except to talk to your code host.
 
@@ -119,8 +119,13 @@ new or only removed lines stay single-column. The choice is stored per browser.
 
 ### Comments, threads, approve and merge
 
-Click the speech bubble in the gutter of any line in the diff to write a comment; **Ctrl+Enter** sends it to GitHub or
-GitLab immediately. Existing comments and threads are shown at their line, you can reply right there.
+Click the speech bubble in the gutter of any line in the diff to write a comment; **Shift-click** the bubble of another
+line to comment on all lines in between. **Ctrl+Enter** keeps it as a **draft**, only visible in the tool; «Publish all»
+(overview or toolbar) sends all drafts together – on GitHub as one review, so the author gets one notification.
+**Ctrl+Shift+Enter** publishes a comment right away. Comments, the description and Markdown files are rendered as
+Markdown (with Mermaid diagrams). Existing comments and threads are shown at their line, you can reply right there.
+While a pull request is open, the tool checks the host every minute: new comments show up at once, and the reload
+button lights up when there are new commits.
 
 ![Writing a comment](docs/img/comment.png)
 
@@ -271,7 +276,7 @@ cd frontend && npm start              # UI on :4200, /api is proxied to :8080
 | Navigate | Tool window «Review» (Alt+2): tabs *Categories / Flows / Files / Commits* |
 | Check off a line | Box in the gutter, one per place of the line: the first one applies to the place shown, a click on another accepts the line everywhere. **Shift-click** marks a range. Green = accepted here, blue = everywhere |
 | Check off a block / group / flow | «Block ok», ✓ button in the tree (on hover), «Mark the whole flow as ok»; next to them «Block ok everywhere» / «Flow ok everywhere» |
-| Comment | Speech bubble in the gutter (lines in the diff only), Ctrl+Enter sends it to GitHub/GitLab right away; on GitLab «Resolve thread» / «Unresolve thread» |
+| Comment | Speech bubble in the gutter (lines in the diff only), Shift-click for several lines; Ctrl+Enter keeps a draft, «Publish all» sends the drafts, Ctrl+Shift+Enter publishes at once; on GitLab «Resolve thread» / «Unresolve thread» |
 | Approve / merge (GitLab) | Overview of the merge request: «Approve», «Revoke approval», «Merge …» (squash, delete source branch) |
 | Follow a call | Coloured bubble around the call in the code (`② saveEvent`), a click jumps to the called block; «← called by …» in the block header |
 | Classes or methods | Switches above the diagram (*Classes \| Classes + methods \| Methods*) and the code (*Whole classes \| Classes \| Methods \| Line*) |

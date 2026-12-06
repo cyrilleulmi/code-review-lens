@@ -32,6 +32,7 @@ Alles, was CodeReviewLens lokal weiss, liegt als **lesbare Dateien** in einem Ve
         ├── analysis.json     Segmente, Kategorien, Flüsse, Komponenten (abgeleitet, jederzeit neu berechenbar)
         ├── review.json       ◀ DEINE MARKIERUNGEN (die einzige Datei mit «echtem» Zustand)
         ├── comments.json     Letzter Abruf der GitHub-Kommentare (Cache)
+        ├── drafts.json       Kommentar-Entwürfe, noch nicht veröffentlicht (fehlt ohne Entwürfe)
         ├── commits.json      Commits des PRs und welcher Commit welche Zeile geändert hat (abgeleitet, Cache)
         └── blame/<pfad>.json Git-Blame einer Datei am PR-Stand (Cache, beim Annotieren geholt)
 ```

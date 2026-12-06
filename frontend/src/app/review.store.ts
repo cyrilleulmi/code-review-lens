@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { Observable } from 'rxjs';
 import {
   CertificateTarget,
   TlsSettings,
@@ -6,6 +7,7 @@ import {
   Blame,
   CodeCoverage,
   Comment,
+  Draft,
   Commit,
   Commits,
   Component,
@@ -150,6 +152,10 @@ export class ReviewStore {
   /** place -> lines ok at that place only */
   readonly okAt = signal<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   readonly comments = signal<Comment[]>([]);
+  /** Comments written here and not yet published (drafts.json), oldest first. */
+  readonly drafts = signal<Draft[]>([]);
+  /** The drafts are being published. */
+  readonly publishing = signal(false);
   /** Head of the PR on the code host at the last check in the background; null = not known. */
   readonly hostHead = signal<string | null>(null);
   /** The code host has commits the loaded snapshot does not have: the reload button lights up. */
@@ -517,6 +523,7 @@ export class ReviewStore {
       if (Date.now() - this.freshnessAt >= FRESHNESS_FOCUS_MS) {
         this.checkFreshness();
       }
+      this.loadDrafts(); // an agent may have written drafts.json
     });
     setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -702,6 +709,7 @@ export class ReviewStore {
     this.bundle.set(null);
     this.comments.set([]);
     this.commentsOf = null;
+    this.drafts.set([]);
     this.unseenComments.set([]);
     this.hostHead.set(null);
     this.status.set(null);
@@ -719,6 +727,7 @@ export class ReviewStore {
     if (!previous || prLabel(previous) !== prLabel(b.pr)) {
       this.flowPages.set(new Map()); // the flows of another PR
       this.status.set(null);
+      this.drafts.set([]);
       this.unseenComments.set([]);
       this.hostHead.set(null);
       this.workspace.noteOpened(b.pr);
@@ -731,6 +740,7 @@ export class ReviewStore {
     this.select(selection && this.isValidSelection(selection, b) ? selection : startSelection(b, this.disabledCategories()));
     this.historyMode = this.pendingHistory = 'push';
     this.checkFreshness(); // reads the comments too
+    this.loadDrafts();
     this.loadStatus();
     this.loadCommits();
   }
@@ -1335,6 +1345,75 @@ export class ReviewStore {
   /** The new comments have been looked at. */
   seenComments(): void {
     this.unseenComments.set([]);
+  }
+
+  // ------------------------------------------------------------- drafts
+
+  loadDrafts(): void {
+    const key = this.prKey();
+    if (!key || key.number === 0) {
+      this.drafts.set([]);
+      return;
+    }
+    this.api.drafts(key).subscribe({ next: (d) => this.drafts.set(d) });
+  }
+
+  /** Keeps a comment as a draft: only here until all drafts are published. */
+  addDraft(comment: NewComment, done: (ok: boolean) => void): void {
+    this.draftCall((key) => this.api.addDraft(key, comment), t('Als Entwurf gespeichert'), done);
+  }
+
+  updateDraft(id: string, body: string, done: (ok: boolean) => void): void {
+    this.draftCall((key) => this.api.updateDraft(key, id, body), null, done);
+  }
+
+  deleteDraft(id: string): void {
+    this.draftCall((key) => this.api.deleteDraft(key, id), t('Entwurf gelöscht'), () => undefined);
+  }
+
+  private draftCall(call: (key: PrKey) => Observable<Draft[]>, message: string | null, done: (ok: boolean) => void): void {
+    const key = this.prKey();
+    if (!key) {
+      return;
+    }
+    call(key).subscribe({
+      next: (d) => {
+        this.drafts.set(d);
+        if (message) this.notify(message);
+        done(true);
+      },
+      error: (e) => {
+        this.error.set(t('Entwurf fehlgeschlagen: {error}', { error: errorMessage(e) }));
+        done(false);
+      },
+    });
+  }
+
+  /** Publishes all drafts on the code host; what fails stays a draft. */
+  publishDrafts(): void {
+    const key = this.prKey();
+    if (!key || this.publishing() || !this.drafts().length) {
+      return;
+    }
+    this.publishing.set(true);
+    this.api.publishDrafts(key).subscribe({
+      next: (r) => {
+        this.publishing.set(false);
+        this.drafts.set(r.drafts);
+        this.setComments(key, r.comments);
+        if (r.error) {
+          this.error.set(t('{n} von {total} Entwürfen veröffentlicht – {error}', {
+            n: r.published, total: r.published + r.drafts.length, error: serverText(r.error),
+          }));
+        } else {
+          this.notify(t('{n} Kommentare auf {host} veröffentlicht', { n: r.published, host: this.provider().label }));
+        }
+      },
+      error: (e) => {
+        this.publishing.set(false);
+        this.error.set(t('Veröffentlichen fehlgeschlagen: {error}', { error: errorMessage(e) }));
+      },
+    });
   }
 
   postComment(comment: NewComment, done: (ok: boolean) => void): void {

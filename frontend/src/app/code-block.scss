@@ -962,27 +962,30 @@ button.gap.open {
 }
 
 .editor {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   margin-top: 4px;
+}
 
-  textarea {
-    width: 100%;
-    box-sizing: border-box;
-    resize: vertical;
-    background: var(--bg-editor);
-    color: var(--fg);
-    border: 1px solid var(--accent);
-    border-radius: 5px;
-    padding: 6px 8px;
-    font: 13px/1.45 var(--font-ui);
-    outline: none;
-  }
+/* ------------------------------------------------------------- comments on several lines, drafts */
 
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
+/* the lines the comment being written covers */
+.side.commenting {
+  box-shadow: inset 3px 0 0 var(--accent);
+
+  .add-comment {
+    opacity: 1;
   }
+}
+
+.thread.draft {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.reply-draft {
+  margin: 4px 0 4px 30px;
+}
+
+.comment .range {
+  color: var(--fg);
 }

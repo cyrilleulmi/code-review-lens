@@ -794,12 +794,13 @@ public final class Model {
      * kind: review (inline) | issue (general). side: RIGHT (new) | LEFT (old). thread: the host's id of the thread the
      * comment belongs to (GitLab: discussion id), null where the host has none. resolved: state of that thread, the
      * same on all its comments - null when it cannot be resolved (a plain comment, or a host without this), else
-     * whether it is resolved.
+     * whether it is resolved. startLine/startKey: first line of a comment on several lines (line/key is the last),
+     * null for a comment on one line.
      */
     @RegisterForReflection
     public record Comment(long id, String kind, String path, Integer line, String side, String key,
                           String body, String author, String avatarUrl, String createdAt, String url,
-                          Long inReplyTo, String thread, Boolean resolved) {
+                          Long inReplyTo, String thread, Boolean resolved, Integer startLine, String startKey) {
     }
 
     @RegisterForReflection
@@ -808,11 +809,45 @@ public final class Model {
 
     /**
      * line/side address the line like GitHub does (RIGHT = new file, LEFT = old file). oldLine/newLine are
-     * both set for unchanged context lines - GitLab needs both to anchor a comment there.
+     * both set for unchanged context lines - GitLab needs both to anchor a comment there. A comment on several
+     * lines: line/side/oldLine/newLine name the last line, startLine/startSide/startOldLine/startNewLine the first
+     * (all null for one line).
      */
     @RegisterForReflection
     public record NewComment(String path, Integer line, String side, String body, Long inReplyTo,
-                             Integer oldLine, Integer newLine) {
+                             Integer oldLine, Integer newLine,
+                             Integer startLine, String startSide, Integer startOldLine, Integer startNewLine) {
+
+        /** Does the comment cover several lines? */
+        @JsonIgnore
+        public boolean multiLine() {
+            return startLine != null && line != null && !(startLine.equals(line) && java.util.Objects.equals(startSide, side));
+        }
+
+        public NewComment withBody(String text) {
+            return new NewComment(path, line, side, text, inReplyTo, oldLine, newLine, startLine, startSide, startOldLine, startNewLine);
+        }
+    }
+
+    /**
+     * A comment not yet published (drafts.json): written in CodeReviewLens, visible only here, published on the code
+     * host together with the other drafts. id: local, never the host's. comment: as it will be posted.
+     */
+    @RegisterForReflection
+    public record Draft(String id, String createdAt, NewComment comment) {
+    }
+
+    /**
+     * What publishing the drafts did: published = how many are on the host now; drafts = those left (failed or
+     * not tried after a failure); comments = all comments of the PR afterwards; error = German text of the failure,
+     * null when all went through.
+     */
+    @RegisterForReflection
+    public record DraftText(String body) {
+    }
+
+    @RegisterForReflection
+    public record DraftsPublished(int published, List<Draft> drafts, List<Comment> comments, String error) {
     }
 
     /**

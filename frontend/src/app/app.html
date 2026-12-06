@@ -91,6 +91,12 @@
         <app-icon name="comment" [size]="13" /> {{ n === 1 ? t('1 neuer Kommentar') : t('{n} neue Kommentare', { n }) }}
       </button>
     }
+    @if (store.drafts().length; as n) {
+      <button type="button" class="tb-pill draft" [disabled]="store.publishing()" (click)="store.publishDrafts()"
+              [title]="t('Alle Entwürfe auf {host} veröffentlichen', { host: store.provider().label })">
+        <app-icon name="comment" [size]="13" /> {{ store.publishing() ? t('Veröffentliche …') : t('{n} Entwürfe veröffentlichen', { n }) }}
+      </button>
+    }
     <button type="button" class="tb-btn" [class.fresh]="store.hostMovedOn()" (click)="store.reload()"
             [title]="store.hostMovedOn() ? t('Neue Commits auf {host} – neu laden', { host: store.provider().label }) : t('Von {host} neu laden', { host: store.provider().label })">
       <app-icon name="refresh" />

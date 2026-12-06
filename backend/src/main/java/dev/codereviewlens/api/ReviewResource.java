@@ -330,6 +330,47 @@ public class ReviewResource {
         return service.postComment(new PrRef(provider, owner, repo, number), comment);
     }
 
+    /** Comments written here and not yet published (drafts.json), oldest first. */
+    @GET
+    @Path("/prs/{provider}/{owner}/{repo}/{number}/drafts")
+    public List<Model.Draft> drafts(@PathParam("provider") String provider, @PathParam("owner") String owner,
+                                    @PathParam("repo") String repo, @PathParam("number") int number) {
+        return service.drafts(new PrRef(provider, owner, repo, number));
+    }
+
+    /** Keeps a comment as a draft; answers with all drafts. */
+    @POST
+    @Path("/prs/{provider}/{owner}/{repo}/{number}/drafts")
+    public List<Model.Draft> addDraft(@PathParam("provider") String provider, @PathParam("owner") String owner,
+                                      @PathParam("repo") String repo, @PathParam("number") int number, NewComment comment) {
+        return service.addDraft(new PrRef(provider, owner, repo, number), comment);
+    }
+
+    /** Changes the text of a draft; answers with all drafts. */
+    @PUT
+    @Path("/prs/{provider}/{owner}/{repo}/{number}/drafts/{id}")
+    public List<Model.Draft> updateDraft(@PathParam("provider") String provider, @PathParam("owner") String owner,
+                                         @PathParam("repo") String repo, @PathParam("number") int number,
+                                         @PathParam("id") String id, Model.DraftText text) {
+        return service.updateDraft(new PrRef(provider, owner, repo, number), id, text == null ? null : text.body());
+    }
+
+    @DELETE
+    @Path("/prs/{provider}/{owner}/{repo}/{number}/drafts/{id}")
+    public List<Model.Draft> deleteDraft(@PathParam("provider") String provider, @PathParam("owner") String owner,
+                                         @PathParam("repo") String repo, @PathParam("number") int number,
+                                         @PathParam("id") String id) {
+        return service.deleteDraft(new PrRef(provider, owner, repo, number), id);
+    }
+
+    /** Publishes all drafts on the code host; what failed stays a draft, with the reason in the answer. */
+    @POST
+    @Path("/prs/{provider}/{owner}/{repo}/{number}/drafts/publish")
+    public Model.DraftsPublished publishDrafts(@PathParam("provider") String provider, @PathParam("owner") String owner,
+                                               @PathParam("repo") String repo, @PathParam("number") int number) {
+        return service.publishDrafts(new PrRef(provider, owner, repo, number));
+    }
+
     /** Head and comments of the PR on the code host now: is what the UI shows still current? */
     @GET
     @Path("/prs/{provider}/{owner}/{repo}/{number}/freshness")
