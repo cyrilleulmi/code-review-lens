@@ -4,6 +4,7 @@ import { CommitList } from './commit-list';
 import { findingSummary, findingTotals } from './commit-findings';
 import { expectationTotals, expectationWarning } from './expectations';
 import { INSIGHTS } from './insights';
+import { Markdown } from './markdown';
 import { Icon } from './icon';
 import { locale, serverText, t } from './i18n';
 import { unmetWarning } from './rule-checks';
@@ -16,7 +17,7 @@ import { ReviewStore } from './review.store';
 @Component({
   selector: 'app-overview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, CommitList, ReviewActions],
+  imports: [Icon, CommitList, Markdown, ReviewActions],
   templateUrl: './overview.html',
   styleUrl: './overview.scss',
 })

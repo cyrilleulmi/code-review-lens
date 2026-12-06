@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, inject, input, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, input, linkedSignal, untracked } from '@angular/core';
 import { CaseMatrixOverview } from './case-matrix';
 import { CodeBlock, flashLine } from './code-block';
+import { flattenLines } from './highlight';
+import { Markdown, isMarkdown } from './markdown';
 import { CoverageOverview } from './coverage-overview';
 import { RuleCheckOverview } from './rule-check-overview';
 import { Icon } from './icon';
@@ -15,7 +17,7 @@ import { TestOverview } from './test-overview';
 @Component({
   selector: 'app-group-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CaseMatrixOverview, CodeBlock, CoverageOverview, Icon, MockWarnings, RuleCheckOverview, SpecOverview, TestOverview],
+  imports: [CaseMatrixOverview, CodeBlock, CoverageOverview, Icon, Markdown, MockWarnings, RuleCheckOverview, SpecOverview, TestOverview],
   template: `
     <div class="view-head">
       <app-icon [name]="icon()" [size]="18" />
@@ -26,6 +28,14 @@ import { TestOverview } from './test-overview';
         }
       </div>
       <span class="spacer"></span>
+      @if (markdownPath()) {
+        <div class="seg-switch" role="group" [attr.aria-label]="t('Darstellung')">
+          <button type="button" [class.on]="preview()" [attr.aria-pressed]="preview()" (click)="store.setMarkdownView('preview')"
+                  [title]="t('Markdown so zeigen, wie GitHub und GitLab es darstellen (mit Mermaid-Diagrammen)')">{{ t('Vorschau') }}</button>
+          <button type="button" [class.on]="!preview()" [attr.aria-pressed]="!preview()" (click)="store.setMarkdownView('changes')"
+                  [title]="t('Geänderte Zeilen zeigen, zum Abhaken')">{{ t('Änderungen') }}</button>
+        </div>
+      }
       <span class="progress-text" [title]="fileView() ? t('Eine Zeile zählt, wenn sie an allen ihren Orten ok ist') : ''">
         {{ t('{ok}/{total} Zeilen ok', { ok: progress().ok, total: progress().total }) }}</span>
       @if (!fileView()) {
@@ -93,6 +103,16 @@ import { TestOverview } from './test-overview';
         }
       </div>
     }
+    @if (preview()) {
+      @let text = markdownText();
+      @if (text === undefined) {
+        <p class="empty">{{ t('Lade Datei …') }}</p>
+      } @else if (text === null) {
+        <p class="empty">{{ t('Inhalt der Datei ist nicht verfügbar.') }}</p>
+      } @else {
+        <app-markdown class="md-preview" [text]="text" />
+      }
+    } @else {
     <div class="blocks">
       @for (slot of shown(); track slot.segmentId + '@' + slot.place) {
         @if (store.segments().get(slot.segmentId); as seg) {
@@ -100,9 +120,14 @@ import { TestOverview } from './test-overview';
         }
       }
     </div>
+    }
   `,
   styles: `
     .blocks { display: flex; flex-direction: column; gap: 14px; padding-bottom: 40px; }
+    .md-preview {
+      max-width: 980px; margin-bottom: 40px; padding: 18px 26px;
+      border: 1px solid var(--border); border-radius: 8px; background: var(--bg-editor);
+    }
     .empty { color: var(--fg-muted); }
     .cat-details {
       margin: -6px 0 14px 30px;
@@ -149,7 +174,31 @@ export class GroupView {
     return [...new Set(this.slots().map((s) => s.segmentId))].filter((id) => tests.has(id));
   });
 
+  /** The Markdown file the file view shows, else null. */
+  protected readonly markdownPath = computed(() => {
+    const sel = this.store.selection();
+    return this.fileView() && sel.kind === 'file' && isMarkdown(sel.path) ? sel.path : null;
+  });
+  /** Rendered instead of the blocks: a Markdown file, unless the user wants to see its changes. */
+  protected readonly preview = computed(() => !!this.markdownPath() && this.store.markdownView() === 'preview');
+  /** The new text of the Markdown file; undefined while loading, null when not available (removed file). */
+  protected readonly markdownText = computed<string | null | undefined>(() => {
+    const path = this.markdownPath();
+    const file = path ? this.store.wholeFiles().get(path) : undefined;
+    if (file === undefined || file === 'loading') return undefined;
+    if (file === null) return null;
+    return flattenLines(file.lines).map((f) => f.line)
+      .filter((l) => l.type !== 'del' && l.type !== 'gap' && l.newLine != null)
+      .map((l) => l.text ?? '').join('\n');
+  });
+
   constructor() {
+    effect(() => {
+      const path = this.preview() ? this.markdownPath() : null;
+      if (path) {
+        untracked(() => this.store.ensureWholeFile(path));
+      }
+    });
     afterRenderEffect(() => {
       const target = this.store.focusSegment();
       if (target && this.scrollTo(target)) {

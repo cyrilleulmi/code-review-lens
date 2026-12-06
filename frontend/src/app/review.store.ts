@@ -192,6 +192,8 @@ export class ReviewStore {
    * code left and new code right. Stored per browser.
    */
   readonly diffMode = signal<DiffMode>(readChoice('scr.diffMode', ['unified', 'split'] as const) ?? 'unified');
+  /** A Markdown file in the file view: rendered (preview) or as changed lines; per browser. */
+  readonly markdownView = signal<'preview' | 'changes'>(readChoice('scr.markdownView', ['preview', 'changes'] as const) ?? 'preview');
   /** How much of a method the diagrams of the flows show: name or signature. Kept per browser. */
   /** Diagrams of a data flow: the methods with their signature (else their name only). Kept per browser. */
   readonly showSignatures = signal(readChoice('scr.methodDetail', METHOD_DETAILS) === 'signature');
@@ -950,6 +952,11 @@ export class ReviewStore {
   setDiffMode(mode: DiffMode): void {
     this.diffMode.set(mode);
     writeChoice('scr.diffMode', mode);
+  }
+
+  setMarkdownView(view: 'preview' | 'changes'): void {
+    this.markdownView.set(view);
+    writeChoice('scr.markdownView', view);
   }
 
   /** The settings of the page of a flow (the defaults until the user changes one there). */

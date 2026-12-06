@@ -143,7 +143,13 @@
 <div class="cols">
   <section>
     <h2>{{ t('Beschreibung') }}</h2>
-    <div class="desc-box">{{ p.body || t('Keine Beschreibung.') }}</div>
+    <div class="desc-box">
+      @if (p.body) {
+        <app-markdown [text]="p.body" />
+      } @else {
+        {{ t('Keine Beschreibung.') }}
+      }
+    </div>
   </section>
   @if (!store.isRepo()) {
   <section>

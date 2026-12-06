@@ -23,7 +23,7 @@
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
-            "allowedCommonJsDependencies": ["elkjs"],
+            "allowedCommonJsDependencies": ["elkjs", "@braintree/sanitize-url", "cytoscape-cose-bilkent", "cytoscape-fcose", "dayjs"],
             "styles": [
               "@fontsource/inter/400.css",
               "@fontsource/inter/500.css",
@@ -42,7 +42,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "1MB",
+                  "maximumWarning": "1.25MB",
                   "maximumError": "2MB"
                 },
                 {

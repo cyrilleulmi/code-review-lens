@@ -1187,4 +1187,12 @@ export const EN: Record<string, string> = {
   'Leiste ausklappen: die Titel der offenen Pull/Merge Requests zeigen': 'Expand the bar: show the titles of the open pull/merge requests',
   'Mittlere Maustaste: Tab schliessen': 'Middle mouse button: close the tab',
   'Offen als Tab': 'Open as a tab',
+  // ------------------------------------------------------------------ Markdown files
+  "Vorschau": "Preview",
+  "Markdown so zeigen, wie GitHub und GitLab es darstellen (mit Mermaid-Diagrammen)": "Show the Markdown as GitHub and GitLab render it (with Mermaid diagrams)",
+  "Geänderte Zeilen zeigen, zum Abhaken": "Show the changed lines, to tick them off",
+  "Änderungen": "Changes",
+  "Lade Datei …": "Loading file …",
+  "Inhalt der Datei ist nicht verfügbar.": "The content of the file is not available.",
+  "Mermaid-Diagramm nicht darstellbar: {error}": "Mermaid diagram cannot be rendered: {error}",
 };
