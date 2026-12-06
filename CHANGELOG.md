@@ -6,6 +6,8 @@ Docker-Images: `culmi/code-review-lens:<version>` und `:latest` (= letztes Relea
 
 ## [Unreleased]
 
+## [1.1.0] – 2026-12-06
+
 ### Neu
 - **Mehrere Commits gleichzeitig zeigen:** In der Commit-Liste lassen sich mehrere Commits zusammen wählen – über das Kästchen vor jedem Commit, mit Strg/Cmd + Klick (einzeln dazu oder heraus) oder Umschalt + Klick (Bereich). Alle Ansichten zeigen dann die Änderungen dieser Commits zusammen, die Zeilen der übrigen sind abgeblendet; Fortschritt und «Block ok» folgen der Auswahl. Die Auswahl steht in der Adresse (`…/c/<sha>,<sha>/…`) und lässt sich so teilen. (#24)
 - **Sechs neue Fitness-Funktionen:** «Keine Magic Strings» (String-Literale, die verglichen werden oder mehrfach vorkommen, statt einen Namen zu haben), «Keine Magic Numbers» (Zahlen in Ausdrücken), «Keine offenen TODOs» (TODO, FIXME, XXX, HACK in neuen Kommentaren), «Keine Debug-Ausgaben» (`console.log`, `System.out.println`, `printStackTrace`, `debugger` …), «Länge der Funktionen» und «Parameter einer Funktion». Gezählt wird nur in hinzugefügten Zeilen von Quellcode – ohne Tests, Generiertes, Übersetzungen, Konstanten, Annotationen und Logging; ein Klick auf einen Auslöser springt zur Zeile. Die Muster stehen im neuen Regel-Abschnitt `codeChecks` (anpassbar, mit `"enabled": false` abschaltbar), die Befunde in `analysis.json` unter `codeFindings`. Bestehende Analysen werden neu berechnet. (#28)
@@ -231,7 +233,8 @@ Erste stabile Version, unter neuem Namen. Funktional entspricht sie 0.11.0.
 ### Neu
 - Erste Version: offene GitHub-PRs (eigene und Review-Anfragen), Zerlegung in Segmente, Quick wins per Regeln (ohne KI), Datenflüsse in Aufrufreihenfolge mit Diagramm, zeilenweises «ok» lokal in JSON-Dateien für Agenten, Inline-Kommentare werden sofort veröffentlicht, IntelliJ-artiges UI.
 
-[Unreleased]: https://github.com/cyrilleulmi/code-review-lens/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/cyrilleulmi/code-review-lens/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/cyrilleulmi/code-review-lens/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/cyrilleulmi/code-review-lens/compare/v0.11.0...v1.0.0
 [0.11.0]: https://github.com/cyrilleulmi/code-review-lens/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/cyrilleulmi/code-review-lens/compare/v0.10.0...v0.10.1
