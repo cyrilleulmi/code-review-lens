@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, input, linkedSignal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import { DisplayLine } from './api';
 import { CaseMatrixOverview } from './case-matrix';
 import { CodeBlock, flashLine } from './code-block';
-import { flattenLines } from './highlight';
-import { Markdown, isMarkdown } from './markdown';
+import { isMarkdown } from './markdown';
+import { MarkdownDiff } from './markdown-diff';
 import { CoverageOverview } from './coverage-overview';
 import { RuleCheckOverview } from './rule-check-overview';
 import { Icon } from './icon';
@@ -17,7 +18,7 @@ import { TestOverview } from './test-overview';
 @Component({
   selector: 'app-group-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CaseMatrixOverview, CodeBlock, CoverageOverview, Icon, Markdown, MockWarnings, RuleCheckOverview, SpecOverview, TestOverview],
+  imports: [CaseMatrixOverview, CodeBlock, CoverageOverview, Icon, MarkdownDiff, MockWarnings, RuleCheckOverview, SpecOverview, TestOverview],
   template: `
     <div class="view-head">
       <app-icon [name]="icon()" [size]="18" />
@@ -104,13 +105,13 @@ import { TestOverview } from './test-overview';
       </div>
     }
     @if (preview()) {
-      @let text = markdownText();
-      @if (text === undefined) {
+      @let lines = markdownLines();
+      @if (lines === undefined) {
         <p class="empty">{{ t('Lade Datei …') }}</p>
-      } @else if (text === null) {
+      } @else if (lines === null) {
         <p class="empty">{{ t('Inhalt der Datei ist nicht verfügbar.') }}</p>
       } @else {
-        <app-markdown class="md-preview" [text]="text" />
+        <app-markdown-diff class="md-preview" [lines]="lines" (jump)="showInChanges($event)" />
       }
     } @else {
     <div class="blocks">
@@ -181,16 +182,16 @@ export class GroupView {
   });
   /** Rendered instead of the blocks: a Markdown file, unless the user wants to see its changes. */
   protected readonly preview = computed(() => !!this.markdownPath() && this.store.markdownView() === 'preview');
-  /** The new text of the Markdown file; undefined while loading, null when not available (removed file). */
-  protected readonly markdownText = computed<string | null | undefined>(() => {
+  /** The lines of the whole Markdown file; undefined while loading, null when not available (removed file). */
+  protected readonly markdownLines = computed<DisplayLine[] | null | undefined>(() => {
     const path = this.markdownPath();
     const file = path ? this.store.wholeFiles().get(path) : undefined;
     if (file === undefined || file === 'loading') return undefined;
-    if (file === null) return null;
-    return flattenLines(file.lines).map((f) => f.line)
-      .filter((l) => l.type !== 'del' && l.type !== 'gap' && l.newLine != null)
-      .map((l) => l.text ?? '').join('\n');
+    if (file === null || !file.lines.some((l) => l.type !== 'del')) return null;
+    return file.lines;
   });
+  /** A line to show among the changes once they are there (from a change in the preview). */
+  private readonly pendingLine = signal<{ line: number; old: boolean } | null>(null);
 
   constructor() {
     effect(() => {
@@ -200,11 +201,32 @@ export class GroupView {
       }
     });
     afterRenderEffect(() => {
+      const pending = this.pendingLine();
+      if (pending && !this.preview()) {
+        this.pendingLine.set(null);
+        const row = (this.host.nativeElement as HTMLElement)
+          .querySelector<HTMLElement>(`.row[data-${pending.old ? 'old' : 'new'}="${pending.line}"]`);
+        if (row) {
+          row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          row.classList.remove('flash-line');
+          void row.offsetWidth;
+          row.classList.add('flash-line');
+          setTimeout(() => row.classList.remove('flash-line'), 1600);
+        }
+      }
+    });
+    afterRenderEffect(() => {
       const target = this.store.focusSegment();
       if (target && this.scrollTo(target)) {
         this.store.focusSegment.set(null);
       }
     });
+  }
+
+  /** A change of the Markdown preview at its place among the changes. */
+  protected showInChanges(target: { line: number; old: boolean }): void {
+    this.pendingLine.set(target);
+    this.store.setMarkdownView('changes');
   }
 
   protected scrollTo(segmentId: string): boolean {

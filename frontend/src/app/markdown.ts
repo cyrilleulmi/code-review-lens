@@ -52,8 +52,17 @@ function hookLinks(): void {
  * and descriptions where a paragraph runs over several lines.
  */
 export function renderMarkdown(text: string, breaks = false): string {
+  return sanitize((breaks ? PARSERS.comment : PARSERS.text).parse(text ?? '', { async: false }));
+}
+
+/** The parser of files and descriptions, for those who render a file block by block (markdown-diff). */
+export function fileParser(): Marked {
+  return PARSERS.text;
+}
+
+/** HTML from the parser made safe (see renderMarkdown). */
+export function sanitize(html: string): string {
   hookLinks();
-  const html = (breaks ? PARSERS.comment : PARSERS.text).parse(text ?? '', { async: false });
   // task lists keep their (disabled) checkboxes; no forms, no inline styles: colours come from the theme
   return DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select'], FORBID_ATTR: ['style'] });
 }
@@ -107,14 +116,8 @@ export async function renderMermaid(root: HTMLElement, dark: boolean): Promise<v
   }
 }
 
-/** Markdown rendered in place, Mermaid diagrams drawn in the colours of the theme. */
-@Component({
-  selector: 'app-markdown',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  encapsulation: ViewEncapsulation.None,
-  template: `<div class="md" [class.compact]="breaks()" [innerHTML]="html()"></div>`,
-  styles: `
-    app-markdown { display: block; min-width: 0; }
+/** How rendered Markdown looks (class md; global: the HTML is set as innerHTML). */
+export const MARKDOWN_STYLES = `
     .md { font-size: 13px; line-height: 1.6; color: var(--fg); overflow-wrap: anywhere; }
     .md.compact { line-height: 1.5; }
     .md > :first-child { margin-top: 0; }
@@ -144,7 +147,17 @@ export async function renderMermaid(root: HTMLElement, dark: boolean): Promise<v
     .md pre.md-mermaid-error { border-color: var(--warn); }
     .md .md-diagram { margin: 0 0 10px; overflow-x: auto; }
     .md .md-diagram svg { max-width: 100%; height: auto; }
-  `,
+`;
+
+/** Markdown rendered in place, Mermaid diagrams drawn in the colours of the theme. */
+@Component({
+  selector: 'app-markdown',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
+  template: `<div class="md" [class.compact]="breaks()" [innerHTML]="html()"></div>`,
+  styles: [`
+    app-markdown { display: block; min-width: 0; }
+  `, MARKDOWN_STYLES],
 })
 export class Markdown {
   /** the Markdown text */

@@ -153,10 +153,11 @@ export interface TextRange {
 /**
  * What changed within a line: the ranges of the old text that are gone and those of the new text that are new
  * (longest common subsequence over the tokens; white space between two changed tokens belongs to the change).
+ * at: for each old range, the position in the new text where it stood (to show it there struck out).
  * null when the lines are equal, or are not the same line at all (similarity below SAME_LINE): marking nearly
  * everything would say nothing.
  */
-export function wordDiff(oldText: string, newText: string): { old: TextRange[]; new: TextRange[] } | null {
+export function wordDiff(oldText: string, newText: string): { old: TextRange[]; new: TextRange[]; at: number[] } | null {
   if (oldText === newText || similarity(oldText, newText) < SAME_LINE) {
     return null;
   }
@@ -174,17 +175,22 @@ export function wordDiff(oldText: string, newText: string): { old: TextRange[]; 
   }
   const keptA = new Array<boolean>(a.length).fill(false);
   const keptB = new Array<boolean>(b.length).fill(false);
+  // where an old token would stand in the new text: before the new token that follows it
+  const atA = new Array<number>(a.length).fill(newText.length);
   for (let i = 0, j = 0; i < a.length && j < b.length;) {
     if (a[i].text === b[j].text) {
+      atA[i] = b[j].start;
       keptA[i++] = true;
       keptB[j++] = true;
     } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
-      i++;
+      atA[i++] = b[j].start;
     } else {
       j++;
     }
   }
-  return { old: ranges(a, keptA), new: ranges(b, keptB) };
+  const old = ranges(a, keptA);
+  const at = old.map((r) => atA[a.findIndex((t) => t.start === r.start)] ?? newText.length);
+  return { old, new: ranges(b, keptB), at };
 }
 
 /** The changed tokens as ranges; changed neighbours, and those with only white space between them, are one range. */
