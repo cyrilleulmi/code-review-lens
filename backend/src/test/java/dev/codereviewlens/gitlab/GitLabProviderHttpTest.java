@@ -257,6 +257,13 @@ class GitLabProviderHttpTest {
     }
 
     @Test
+    void readsTheHeadOfTheMergeRequest() {
+        mr.putObject("diff_refs").put("head_sha", "head2");
+
+        assertEquals(Optional.of("head2"), provider().headSha(MR));
+    }
+
+    @Test
     void resolvesAndReopensAThread() {
         GitLabProvider gitlab = provider();
 

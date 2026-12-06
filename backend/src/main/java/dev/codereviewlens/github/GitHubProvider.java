@@ -515,6 +515,12 @@ public class GitHubProvider extends HostProvider {
         return reviewComment(postJson(repoBase + "/pulls/" + ref.number() + "/comments", body));
     }
 
+    @Override
+    public Optional<String> headSha(PrRef ref) {
+        return Optional.ofNullable(getJson("/repos/" + ref.owner() + "/" + ref.repo() + "/pulls/" + ref.number())
+                .path("head").path("sha").asText(null));
+    }
+
     private Comment reviewComment(JsonNode c) {
         Integer line = c.hasNonNull("line") ? c.get("line").asInt() : null;
         String side = c.path("side").asText("RIGHT");

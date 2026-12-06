@@ -989,6 +989,12 @@ export interface Comment {
   resolved?: boolean | null;
 }
 
+/** Head and comments of the PR on the host now (null head: the host cannot say). */
+export interface Freshness {
+  headSha: string | null;
+  comments: Comment[];
+}
+
 /** Where a PR stands on the code host, read live (Model.PrStatus). */
 export interface PrStatus {
   state: 'open' | 'merged' | 'closed';
@@ -1208,7 +1214,11 @@ export class Api {
   postComment(pr: PrKey, comment: NewComment): Observable<Comment> {
     return this.http.post<Comment>(`${base(pr)}/comments`, comment);
   }
-}
+
+  /** Head and comments on the host now: is what is shown still current? */
+  freshness(pr: PrKey): Observable<Freshness> {
+    return this.http.get<Freshness>(`${base(pr)}/freshness`);
+  }}
 
 function base(pr: PrKey): string {
   return `/api/prs/${pr.provider}/${pr.owner}/${pr.repo}/${pr.number}`;

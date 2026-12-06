@@ -815,6 +815,14 @@ public final class Model {
                              Integer oldLine, Integer newLine) {
     }
 
+    /**
+     * Whether the opened PR is still current, read live: headSha = head on the host now (null when the host cannot
+     * say), comments = all comments now. The UI compares both with what it shows.
+     */
+    @RegisterForReflection
+    public record Freshness(String headSha, List<Comment> comments) {
+    }
+
     // ---------------------------------------------------------------- approve & merge
 
     /**

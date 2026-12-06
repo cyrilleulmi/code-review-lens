@@ -144,6 +144,56 @@ button.pr-title {
   flex: 1;
 }
 
+/* a reload that would bring new commits */
+.tb-btn.fresh {
+  position: relative;
+  color: var(--fg);
+  background: var(--accent);
+
+  &:hover {
+    background: var(--accent-hover);
+    color: var(--fg);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--warn);
+  }
+}
+
+/* comments that came in */
+.tb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+
+  &:hover {
+    background: var(--bg-hover);
+  }
+
+  &:disabled {
+    cursor: default;
+    color: var(--fg-dim);
+  }
+}
+
 .tb-btn {
   display: grid;
   place-items: center;

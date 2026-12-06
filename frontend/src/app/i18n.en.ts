@@ -1195,4 +1195,9 @@ export const EN: Record<string, string> = {
   "Lade Datei …": "Loading file …",
   "Inhalt der Datei ist nicht verfügbar.": "The content of the file is not available.",
   "Mermaid-Diagramm nicht darstellbar: {error}": "Mermaid diagram cannot be rendered: {error}",
+  // ------------------------------------------------------------------ is the pull request still current?
+  "1 neuer Kommentar": "1 new comment",
+  "{n} neue Kommentare": "{n} new comments",
+  "Neue Commits auf {host} – neu laden": "New commits on {host} – reload",
+  "Klick: zeigen": "Click: show",
 };

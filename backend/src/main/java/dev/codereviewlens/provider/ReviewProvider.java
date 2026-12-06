@@ -129,6 +129,11 @@ public interface ReviewProvider {
     /** Posts immediately (no pending review). The snapshot provides commit SHAs and old file paths. */
     Comment postComment(PrRef ref, Snapshot snapshot, NewComment comment);
 
+    /** The head commit of the PR on the host now (cheap, for "is what I see still current?"); empty if unknown. */
+    default Optional<String> headSha(PrRef ref) {
+        return Optional.empty();
+    }
+
     /**
      * Resolves a thread of comments or opens it again ({@link Comment#thread()}, only where
      * {@link Comment#resolved()} is not null). Hosts without resolvable threads refuse.

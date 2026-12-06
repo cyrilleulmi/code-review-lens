@@ -42,6 +42,7 @@ import { METHOD_DETAILS, MethodDetail } from './method-detail';
 import { OpenTab, Workspace } from './workspace';
 import { groupWarnings, testNamer } from './mock-boundaries';
 import { reloadMessage } from './reload-message';
+import { FRESHNESS_FOCUS_MS, FRESHNESS_MS, hasNewCommits, newComments } from './freshness';
 import { serverText, t } from './i18n';
 
 export type Selection =
@@ -149,6 +150,15 @@ export class ReviewStore {
   /** place -> lines ok at that place only */
   readonly okAt = signal<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   readonly comments = signal<Comment[]>([]);
+  /** Head of the PR on the code host at the last check in the background; null = not known. */
+  readonly hostHead = signal<string | null>(null);
+  /** The code host has commits the loaded snapshot does not have: the reload button lights up. */
+  readonly hostMovedOn = computed(() => hasNewCommits(this.bundle()?.pr.headSha, this.hostHead()));
+  /** Comments the check in the background brought, not looked at yet. */
+  readonly unseenComments = signal<Comment[]>([]);
+  /** The PR whose comments are in `comments` (prLabel): only then can a check tell new comments from all. */
+  private commentsOf: string | null = null;
+  private freshnessAt = 0;
   /** Where the PR stands on the code host (approvals, mergeable); null while unknown or where the host has no such thing. */
   readonly status = signal<PrStatus | null>(null);
   readonly log = signal<LogEntry[]>([]);
@@ -504,7 +514,15 @@ export class ReviewStore {
     window.addEventListener('focus', () => {
       this.refreshState();
       this.refreshLists(LISTS_MAX_AGE_MS);
+      if (Date.now() - this.freshnessAt >= FRESHNESS_FOCUS_MS) {
+        this.checkFreshness();
+      }
     });
+    setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        this.checkFreshness();
+      }
+    }, FRESHNESS_MS);
     // back and forward of the browser, and an address typed in: show what it names
     window.addEventListener('popstate', () => this.followAddress());
   }
@@ -683,6 +701,9 @@ export class ReviewStore {
     this.flowPages.set(new Map());
     this.bundle.set(null);
     this.comments.set([]);
+    this.commentsOf = null;
+    this.unseenComments.set([]);
+    this.hostHead.set(null);
     this.status.set(null);
     this.ok.set(new Set());
     this.okAt.set(new Map());
@@ -698,6 +719,8 @@ export class ReviewStore {
     if (!previous || prLabel(previous) !== prLabel(b.pr)) {
       this.flowPages.set(new Map()); // the flows of another PR
       this.status.set(null);
+      this.unseenComments.set([]);
+      this.hostHead.set(null);
       this.workspace.noteOpened(b.pr);
       this.workspace.openTab(b.pr);
     }
@@ -707,7 +730,7 @@ export class ReviewStore {
     this.historyMode = this.pendingHistory;
     this.select(selection && this.isValidSelection(selection, b) ? selection : startSelection(b, this.disabledCategories()));
     this.historyMode = this.pendingHistory = 'push';
-    this.loadComments();
+    this.checkFreshness(); // reads the comments too
     this.loadStatus();
     this.loadCommits();
   }
@@ -1266,8 +1289,52 @@ export class ReviewStore {
   loadComments(): void {
     const key = this.prKey();
     if (key) {
-      this.api.comments(key).subscribe({ next: (c) => this.comments.set(c) });
+      this.api.comments(key).subscribe({ next: (c) => this.setComments(key, c) });
     }
+  }
+
+  private setComments(key: PrKey, comments: Comment[]): void {
+    const current = this.prKey();
+    if (current && prLabel(current) === prLabel(key)) {
+      this.comments.set(comments);
+      this.commentsOf = prLabel(key);
+    }
+  }
+
+  /**
+   * Asks the code host whether the PR is still what is shown: its head (new commits light up the reload button)
+   * and its comments (shown at once; the new ones are counted until they are looked at).
+   */
+  checkFreshness(): void {
+    const key = this.prKey();
+    if (!key || key.number === 0) {
+      return;
+    }
+    this.freshnessAt = Date.now();
+    this.api.freshness(key).subscribe({
+      next: (f) => {
+        const current = this.prKey();
+        if (!current || prLabel(current) !== prLabel(key)) {
+          return;
+        }
+        this.hostHead.set(f.headSha);
+        if (this.commentsOf === prLabel(key)) {
+          const fresh = newComments(this.comments(), f.comments);
+          if (fresh.length) {
+            this.unseenComments.set([...this.unseenComments(), ...fresh]);
+          }
+        }
+        this.setComments(key, f.comments);
+      },
+      error: () => {
+        // the check is a hint: when the host does not answer, nothing changes
+      },
+    });
+  }
+
+  /** The new comments have been looked at. */
+  seenComments(): void {
+    this.unseenComments.set([]);
   }
 
   postComment(comment: NewComment, done: (ok: boolean) => void): void {

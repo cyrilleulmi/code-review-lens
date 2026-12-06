@@ -762,6 +762,23 @@ public class ReviewService {
         return comments;
     }
 
+    // ------------------------------------------------------------------ freshness
+
+    /** Is the PR still what the UI shows? Its head and its comments, read live from the host. */
+    public Model.Freshness freshness(PrRef ref) {
+        if (ref.number() == 0) {
+            return new Model.Freshness(null, List.of());
+        }
+        String head;
+        try {
+            head = provider(ref.provider()).headSha(ref).orElse(null);
+        } catch (ProviderException e) {
+            Log.warnf("Head of %s not available: %s", ref.key(), e.getMessage());
+            head = null;
+        }
+        return new Model.Freshness(head, comments(ref));
+    }
+
     // ------------------------------------------------------------------ approve & merge
 
     /** Where the PR stands on the code host; empty for a repository and for hosts without approve/merge here. */

@@ -165,6 +165,22 @@ export class App {
   protected readonly setLang = setLang;
   protected readonly theme = theme;
   protected readonly toggleTheme = toggleTheme;
+
+  /** Who wrote the new comments and where, for the tooltip of their chip. */
+  protected newCommentsTitle(): string {
+    const lines = this.store.unseenComments().map((c) =>
+      `${c.author}${c.path ? ` · ${c.path}:${c.line ?? ''}` : ''}: ${c.body.split('\n')[0].substring(0, 80)}`);
+    return [...lines, t('Klick: zeigen')].join('\n');
+  }
+
+  /** Shows the new comments: the file when they are all in one, else the overview (general comments, threads). */
+  protected showNewComments(): void {
+    const paths = new Set(this.store.unseenComments().map((c) => c.path));
+    const [path] = [...paths];
+    this.store.seenComments();
+    this.store.select(paths.size === 1 && path ? { kind: 'file', path } : { kind: 'overview' });
+  }
+
   private dragStart: { x: number; width: number } | null = null;
 
   private readonly injector = inject(Injector);

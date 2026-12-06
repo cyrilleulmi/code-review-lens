@@ -229,6 +229,8 @@ Leave `reload` as it is when you edit the file; to review only what is new, mark
   the code, does the fix need a test?
 * `GET  …/blame?path=<changed file>` – git blame at the PR head
 * `GET  …/status` – where the PR stands on the host (approvals, `mergeable`, `blocker`); 204 where not supported
+* `GET  …/freshness` – is the PR still what was loaded? `headSha` on the host now (null when unknown; compare with
+  `snapshot.json` → `pr.headSha`) and all `comments`
 * `PUT  …/approval` with `{"approved":true}` – approves the PR IMMEDIATELY (`false` revokes); GitLab only
 * `POST …/merge` with `{}` – merges the PR IMMEDIATELY and irreversibly; GitLab only. Never approve or merge unless
   the user asked for exactly that

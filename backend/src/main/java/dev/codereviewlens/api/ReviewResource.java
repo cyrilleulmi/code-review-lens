@@ -330,6 +330,14 @@ public class ReviewResource {
         return service.postComment(new PrRef(provider, owner, repo, number), comment);
     }
 
+    /** Head and comments of the PR on the code host now: is what the UI shows still current? */
+    @GET
+    @Path("/prs/{provider}/{owner}/{repo}/{number}/freshness")
+    public Model.Freshness freshness(@PathParam("provider") String provider, @PathParam("owner") String owner,
+                                     @PathParam("repo") String repo, @PathParam("number") int number) {
+        return service.freshness(new PrRef(provider, owner, repo, number));
+    }
+
     /**
      * Resolves a thread of comments on the code host or opens it again; thread is {@code Comment.thread}. Answers
      * with all comments of the PR as they are now.

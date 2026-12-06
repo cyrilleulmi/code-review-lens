@@ -675,6 +675,12 @@ public class GitLabProvider extends HostProvider {
         return notesOf(discussion, ref).get(0);
     }
 
+    @Override
+    public Optional<String> headSha(PrRef ref) {
+        JsonNode mr = getJson(mrPath(ref));
+        return Optional.ofNullable(mr.path("diff_refs").path("head_sha").asText(mr.path("sha").asText(null)));
+    }
+
     // ---------------------------------------------------------------- approve & merge
 
     @Override
