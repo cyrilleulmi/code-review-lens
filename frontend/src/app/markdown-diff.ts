@@ -1,5 +1,6 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, inject, input, output, signal,
+  ChangeDetectionStrategy, Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, inject,
+  input, output, signal,
 } from '@angular/core';
 import { Token, TokensList } from 'marked';
 import { DisplayLine } from './api';
@@ -221,6 +222,20 @@ export function markWords(newHtml: string, oldHtml: string): string | null {
   return fresh.innerHTML;
 }
 
+/** Is the element wholly inside the window (and inside every scrolling parent)? */
+function fullyVisible(element: HTMLElement): boolean {
+  const box = element.getBoundingClientRect();
+  if (box.top < 0 || box.bottom > window.innerHeight) return false;
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    if (/(auto|scroll)/.test(style.overflowY)) {
+      const view = parent.getBoundingClientRect();
+      if (box.top < view.top || box.bottom > view.bottom) return false;
+    }
+  }
+  return true;
+}
+
 /** Where a change is in the file: its first new line, else its first old line. */
 export function changeTarget(lines: DisplayLine[]): { line: number; old: boolean } | null {
   const added = lines.find((l) => l.type === 'add' && l.newLine != null) ?? lines.find((l) => l.type !== 'del' && l.newLine != null);
@@ -251,7 +266,7 @@ export function changeTarget(lines: DisplayLine[]): { line: number; old: boolean
             }
           </div>
           @if (open().has($index)) {
-            <div class="md-source">
+            <div class="md-source" [attr.data-source]="$index">
               <div class="md-source-head">
                 <span>{{ t('Änderung im Markdown') }}</span>
                 <span class="spacer"></span>
@@ -326,6 +341,7 @@ export class MarkdownDiff {
   /** the changes whose diff is open (by index; closed again when the file changes) */
   protected readonly open = signal<ReadonlySet<number>>(new Set());
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private shownFor: MdChunk[] | null = null;
 
   constructor() {
@@ -345,8 +361,18 @@ export class MarkdownDiff {
     if (target?.closest('a') || (event?.type === 'click' && (window.getSelection()?.toString() ?? '') !== '')) return;
     event?.preventDefault();
     const next = new Set(this.open());
-    if (!next.delete(index)) next.add(index);
+    const opening = !next.delete(index);
+    if (opening) next.add(index);
     this.open.set(next);
+    if (opening) {
+      // the diff opens below the change: when it is out of view, move the view to it
+      afterNextRender(() => {
+        const diff = this.host.nativeElement.querySelector<HTMLElement>(`.md-source[data-source="${index}"]`);
+        if (diff && !fullyVisible(diff)) {
+          diff.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }, { injector: this.injector });
+    }
   }
 
   protected removedLabel(chunk: MdChunk): string {
