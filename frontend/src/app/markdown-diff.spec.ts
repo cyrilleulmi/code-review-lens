@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DisplayLine } from './api';
-import { changeTarget, markWords, markdownChunks } from './markdown-diff';
+import { changeTarget, markWords, markdownChunks, touches } from './markdown-diff';
 
 /** Lines of a whole file: ' ' context, '+' added, '-' removed, then the text. */
 function file(...rows: string[]): DisplayLine[] {
@@ -72,6 +72,15 @@ describe('markWords', () => {
     const html = markWords('<p>Run the <a href="x">fast check</a> now.</p>', '<p>Run the <a href="x">check</a> now.</p>')!;
     expect(html).toContain('<ins class="md-ins">fast</ins> check');
     expect(markWords('<p>Keep this here.</p>', '<p>Keep all of this here.</p>')).toContain('<del class="md-del">all of</del> this');
+  });
+});
+
+describe('touches', () => {
+  it('finds the changes of one block in the preview of the whole file', () => {
+    const chunks = markdownChunks(file('  # Title', '  ', '- Old.', '+ New.', '  ', '  Text.', '+ ', '+ Added.'));
+    const block = { newLines: new Set([3]), oldLines: new Set([3]) };
+    expect(chunks.filter((c) => touches(c, block)).map((c) => c.kind)).toEqual(['changed']);
+    expect(chunks.filter((c) => touches(c, { newLines: new Set([7]), oldLines: new Set<number>() })).map((c) => c.kind)).toEqual(['added']);
   });
 });
 

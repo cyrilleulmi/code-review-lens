@@ -1189,6 +1189,8 @@ export const EN: Record<string, string> = {
   "Klick zeigt die Änderung im Markdown": "Click to show the change in the Markdown",
   "Änderung im Markdown": "Change in the Markdown",
   "Bei den Änderungen zeigen": "Show among the changes",
+  "Wieder die geänderten Zeilen zeigen": "Show the changed lines again",
+  "Die ganze Datei gerendert zeigen, die Änderungen markiert": "Show the whole file rendered, with the changes marked",
   "Suchen: Name, Datei oder Code": "Search: name, file or code",
   "Im Baum suchen": "Search the tree",
   "Suche löschen (Esc)": "Clear the search (Esc)",

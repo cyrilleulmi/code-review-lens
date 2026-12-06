@@ -55,6 +55,12 @@
     </button>
   }
   <span class="spacer"></span>
+  @if (markdown()) {
+    <button type="button" class="md-btn" [class.on]="mdPreview()" [attr.aria-pressed]="mdPreview()" (click)="toggleMdPreview($event)"
+            [title]="mdPreview() ? t('Wieder die geänderten Zeilen zeigen') : t('Die ganze Datei gerendert zeigen, die Änderungen markiert')">
+      <app-icon [name]="mdPreview() ? 'file' : 'eye'" [size]="12" /> {{ mdPreview() ? t('Zeilen') : t('Vorschau') }}
+    </button>
+  }
   @if (blameLoading()) {
     <span class="hint"><span class="spinner"></span> {{ t('Blame …') }}</span>
   }
@@ -107,7 +113,18 @@
   </div>
 }
 
-@if (!collapsed()) {
+@if (!collapsed() && mdPreview()) {
+  <div class="md-scroll">
+    @let mdl = mdLines();
+    @if (mdl === undefined) {
+      <p class="md-note">{{ t('Lade Datei …') }}</p>
+    } @else if (mdl === null) {
+      <p class="md-note">{{ t('Inhalt der Datei ist nicht verfügbar.') }}</p>
+    } @else {
+      <app-markdown-diff [lines]="mdl" [focus]="mdFocus()" />
+    }
+  </div>
+} @else if (!collapsed()) {
   <div class="code" [class.split]="split()" role="table">
     @for (row of view(); track row.f; let v = $index) {
       @if (row.gap; as gap) {

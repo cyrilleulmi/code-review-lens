@@ -4,7 +4,8 @@ import { Blame, Comment, Commit, DisplayLine, Draft, LineMark, Segment } from '.
 import { CommentEditor, CommentSubmit } from './comment-editor';
 import { commentKey, commentRange, inlineComment, rangeKeys, rangeLabel } from './comment-range';
 import { DraftCard } from './draft-card';
-import { Markdown } from './markdown';
+import { Markdown, isMarkdown } from './markdown';
+import { MarkdownDiff } from './markdown-diff';
 import { smellBadgeText, smellBadgeTitle, smellDetail, smellText, smellsByLine } from './test-smells';
 import { impactBadge } from './setup-impact';
 import { findingDetail, findingsByLine, lineChipText } from './case-checks';
@@ -104,7 +105,7 @@ interface ViewRow {
 @Component({
   selector: 'app-code-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommentEditor, DraftCard, Icon, Markdown, NgTemplateOutlet, SymbolBadge],
+  imports: [CommentEditor, DraftCard, Icon, Markdown, MarkdownDiff, NgTemplateOutlet, SymbolBadge],
   templateUrl: './code-block.html',
   styleUrl: './code-block.scss',
   host: {
@@ -595,6 +596,36 @@ export class CodeBlock {
     const segs = this.store.segments();
     return (this.segment().testedBy ?? []).filter((id) => segs.has(id)).map((id) => ({ id, name: segs.get(id)!.symbol ?? id }));
   });
+
+  /** A block of a Markdown file: it can show the rendered file instead of its lines. */
+  protected readonly markdown = computed(() => isMarkdown(this.segment().path));
+  /** Rendered preview instead of the lines (per block, not stored). */
+  protected readonly mdPreview = signal(false);
+  /** The lines of the whole file for the preview; undefined while loading, null when not available. */
+  protected readonly mdLines = computed<DisplayLine[] | null | undefined>(() => {
+    if (!this.mdPreview()) return undefined;
+    const file = this.store.wholeFiles().get(this.segment().path);
+    if (file === undefined || file === 'loading') return undefined;
+    return file === null || !file.lines.some((l) => l.type !== 'del') ? null : file.lines;
+  });
+  /** The changed lines of this block: marked in the preview, which opens at them. */
+  protected readonly mdFocus = computed(() => {
+    const lines = this.segment().lines.filter((l) => l.type === 'add' || l.type === 'del');
+    return {
+      newLines: new Set(lines.map((l) => l.newLine).filter((n): n is number => n != null)),
+      oldLines: new Set(lines.map((l) => l.oldLine).filter((n): n is number => n != null)),
+    };
+  });
+
+  protected toggleMdPreview(event: Event): void {
+    event.stopPropagation();
+    const on = !this.mdPreview();
+    this.mdPreview.set(on);
+    if (on) {
+      this.store.ensureWholeFile(this.segment().path);
+      if (this.collapsed()) this.toggleCollapsed(event);
+    }
+  }
 
   constructor() {
     // blame of the file, once annotations are switched on

@@ -236,6 +236,12 @@ function fullyVisible(element: HTMLElement): boolean {
   return true;
 }
 
+/** Does the change contain one of the changed lines (new or old line numbers) of a block? */
+export function touches(chunk: MdChunk, focus: { newLines: ReadonlySet<number>; oldLines: ReadonlySet<number> }): boolean {
+  return chunk.lines.some((l) =>
+    l.type !== 'ctx' && ((l.newLine != null && focus.newLines.has(l.newLine)) || (l.oldLine != null && focus.oldLines.has(l.oldLine))));
+}
+
 /** Where a change is in the file: its first new line, else its first old line. */
 export function changeTarget(lines: DisplayLine[]): { line: number; old: boolean } | null {
   const added = lines.find((l) => l.type === 'add' && l.newLine != null) ?? lines.find((l) => l.type !== 'del' && l.newLine != null);
@@ -255,7 +261,7 @@ export function changeTarget(lines: DisplayLine[]): { line: number; old: boolean
         @if (chunk.kind === 'same') {
           <div class="md-part" [innerHTML]="chunk.html"></div>
         } @else {
-          <div class="md-change" [class]="'md-' + chunk.kind" [class.open]="open().has($index)"
+          <div class="md-change" [class]="'md-' + chunk.kind" [class.open]="open().has($index)" [class.md-focus]="focused(chunk)"
                role="button" tabindex="0" [attr.aria-expanded]="open().has($index)"
                [title]="t('Klick zeigt die Änderung im Markdown')"
                (click)="toggle($index, $event)" (keydown.enter)="toggle($index, $event)">
@@ -308,6 +314,7 @@ export function changeTarget(lines: DisplayLine[]): { line: number; old: boolean
     .md-removed { border-left-color: var(--del-fg); background: var(--del-bg); padding-top: 2px; padding-bottom: 2px; }
     .md-removed:hover, .md-removed.open { background: var(--del-word); }
     .md-removed-label { font-size: 12px; color: var(--del-fg); }
+    .md-change.md-focus { outline: 2px solid var(--accent); outline-offset: 1px; }
     .md ins.md-ins { text-decoration: none; background: var(--add-word); border-radius: 2px; }
     .md del.md-del { color: var(--fg-muted); background: var(--del-word); border-radius: 2px; }
     .md-source {
@@ -333,6 +340,8 @@ export function changeTarget(lines: DisplayLine[]): { line: number; old: boolean
 export class MarkdownDiff {
   /** the lines of the whole file */
   readonly lines = input.required<DisplayLine[]>();
+  /** The changes of one block (its new and old lines): highlighted, and the preview scrolls to the first of them. */
+  readonly focus = input<{ newLines: ReadonlySet<number>; oldLines: ReadonlySet<number> } | null>(null);
   /** show a change at its place among the changes */
   readonly jump = output<{ line: number; old: boolean }>();
 
@@ -353,6 +362,24 @@ export class MarkdownDiff {
       }
       void renderMermaid(this.host.nativeElement, theme() === 'dark');
     });
+    // the preview of a block: its own changes in view, inside the preview (the page does not move)
+    afterRenderEffect(() => {
+      if (!this.focus() || this.scrolledTo === this.chunks()) return;
+      this.scrolledTo = this.chunks();
+      const first = this.host.nativeElement.querySelector<HTMLElement>('.md-focus');
+      const box = this.host.nativeElement.closest<HTMLElement>('.md-scroll');
+      if (first && box) {
+        box.scrollTop += first.getBoundingClientRect().top - box.getBoundingClientRect().top - 24;
+      }
+    });
+  }
+
+  private scrolledTo: MdChunk[] | null = null;
+
+  /** Is the change one of the block the preview was opened for? */
+  protected focused(chunk: MdChunk): boolean {
+    const focus = this.focus();
+    return !!focus && touches(chunk, focus);
   }
 
   protected toggle(index: number, event?: Event): void {
