@@ -8,6 +8,7 @@ Zum Prüfen des Tools wurden in drei eigenen Repos **Draft-PRs** erstellt. Alle 
 | [camperquiz#1](https://github.com/cyrilleulmi/camperquiz/pull/1) | `master` | Joker pro Team | Vanilla-JS **ohne Module** (globale Funktionen über Dateien hinweg) |
 | [stv-bero-website#2](https://github.com/cyrilleulmi/stv-bero-website/pull/2) | `wave-1/new-site` | Anmeldeschluss für Anlässe | Payload-Collection, generierte Typen, Next.js-Komponente, Helfer, Konstante im Flow |
 | [stv-bero-website#1](https://github.com/cyrilleulmi/stv-bero-website/pull/1) | `main` | (bestehender, echter PR «Wave 1») | Stresstest: 294 Dateien, ca. 900 Segmente |
+| [code-review-lens-sample#1](https://github.com/cyrilleulmi/code-review-lens-sample/pull/1) | `main` | Reservierungen: OpenAPI-Vertrag, Angular-Store mit generiertem Client (`client/src/app/gen`, nicht eingecheckt), Controller über das generierte `ItemsApi` (`server/src/gen`, nicht eingecheckt), Service, Entity, Liquibase, Event-Typ im JMS-Listener. Das private Repo gibt es nur für das Tool; der PR bleibt offen | REST vom Frontend ins Backend ohne generierten Code im Repo (Flow `reserve → reserveStock → …` mit `POST /rest/items/{}/reservations (reserveStock)`); Flow «JMS-Listener: onStockEvent …» bis `releaseReservation`. Als ganzes Repository (`…/0`): `rxResource`-Felder → `listItems`/`getItem`, Controller mit eigenem Mapping (`POST /rest/sync`), Deep-Link-Forward auf `/items`, Maschinen-API `/api` |
 
 ## Ergebnisse der ersten Version
 

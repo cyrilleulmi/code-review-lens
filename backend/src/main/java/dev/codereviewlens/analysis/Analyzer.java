@@ -119,7 +119,7 @@ public final class Analyzer {
     private static final Pattern API_LAYER = Pattern.compile("(?i)(resource|controller|endpoint|handler|route|/api/|/rest/|/web/)");
     private static final Pattern DOMAIN_DIR = Pattern.compile("(?i)/(domain|model|models|entity|entities)/");
     /** Bump when the analysis logic changes, so stored analyses are recomputed. */
-    public static final int VERSION = 34;
+    public static final int VERSION = 35;
 
     /** Asynchronous / framework entry points: shown as the trigger in the title of a flow that starts there. */
     private static final List<Map.Entry<Pattern, String>> TRIGGERS = List.of(
@@ -150,7 +150,7 @@ public final class Analyzer {
     private static final Pattern CLIENT_SUFFIX = Pattern.compile("(Raw|WithHttpInfo|Async|\\$Response|\\$Json|\\$Plain|\\$Any|(Lazy|Suspense|Infinite)?Query|Mutation)$");
     /** Frontend imports that point at a generated API client (used when no contract file is known). */
     private static final Pattern GENERATED_CLIENT_IMPORT = Pattern.compile(
-            "(?i)['\"][^'\"]*(/gen/|/generated/|/__generated__/|openapi|swagger|api-client|apiclient|/api['\"/]|-api['\"/]|/sdk['\"/])");
+            "(?i)['\"][^'\"]*(/gen['\"/]|/generated['\"/]|/__generated__/|openapi|swagger|api-client|apiclient|/api['\"/]|-api['\"/]|/sdk['\"/])");
     /** Table names in migrations: Liquibase `tableName: x` / `tableName="x"`, SQL `create/alter/... table x`. */
     private static final List<Pattern> TABLE_IN_MIGRATION = List.of(
             Pattern.compile("tableName['\"]?\\s*[:=]\\s*['\"]?(?:[\\w]+\\.)?([\\w]+)"),
@@ -984,16 +984,20 @@ public final class Analyzer {
                             continue; // a changed wrapper of the same name (that one calls the API)
                         }
                         String key = clientOperationKey(name, byOperationId.keySet(), implementations.keySet());
-                        for (ApiOperation o : byOperationId.getOrDefault(key, List.of())) {
+                        // a generated client: the file imports one, the receiver is an API client by its name, or the
+                        // function (hook) is imported - not `sessionStorage.getItem(…)` or `this.cache.getPlayer(…)`
+                        // that only share the name with an operation
+                        boolean client = generatedClient
+                                || (f[0] == null ? imports(a.ctx.importsText, name) : f[0].isEmpty() || CLIENT_RECEIVER.matcher(f[0]).find());
+                        for (ApiOperation o : client ? byOperationId.getOrDefault(key, List.of()) : List.<ApiOperation>of()) {
                             Http.Call call = new Http.Call(o.method(), Http.normalisePath("{}" + o.path()), idx + 1);
                             calls.add(call);
                             viaOperation.put(call, o);
                             callers.computeIfAbsent(o, k -> new LinkedHashSet<>()).add(a);
                         }
-                        // no contract known: a generated client method straight to the implementing method - when the
-                        // file imports a generated client, or the receiver is an API client by its name
-                        boolean client = generatedClient || (f[0] != null && CLIENT_RECEIVER.matcher(f[0]).find());
-                        if (!byOperationId.containsKey(key) && client) {
+                        // no contract known: a generated client method straight to the implementing method
+                        boolean clientByName = generatedClient || (f[0] != null && CLIENT_RECEIVER.matcher(f[0]).find());
+                        if (!byOperationId.containsKey(key) && clientByName) {
                             for (Work b : implementations.getOrDefault(key, List.of())) {
                                 if (seen.add(a.id + ">" + b.id)) {
                                     edges.add(new FlowEdge(a.id, b.id, idx + 1, name + "()", "http"));
@@ -1006,10 +1010,15 @@ public final class Analyzer {
             }
             for (Http.Call call : calls) {
                 ApiOperation op = viaOperation.get(call);
-                for (Target t : targets) {
-                    // the base path of a contract (`servers: - url: /api/v1`) is often not in the code of the endpoint
-                    boolean fits = Http.matches(call, t.endpoint()) || (op != null && t.operation() == null && Http.matchesWithoutBase(call, t.endpoint()));
-                    if (t.work() != a && t.work().file != a.file && fits && seen.add(a.id + ">" + t.work().id)) {
+                List<Target> fitting = targets.stream().filter(t -> Http.matches(call, t.endpoint())).toList();
+                if (fitting.isEmpty() && op != null) {
+                    // the base path of a contract (`servers: - url: /api/v1`) is often not in the code of the endpoint;
+                    // only then: an endpoint with the full path (the one implementing the operation) fits better than
+                    // one that only ends like it (a deep-link forward at `/players`)
+                    fitting = targets.stream().filter(t -> t.operation() == null && Http.matchesWithoutBase(call, t.endpoint())).toList();
+                }
+                for (Target t : fitting) {
+                    if (t.work() != a && t.work().file != a.file && seen.add(a.id + ">" + t.work().id)) {
                         String via = t.endpoint().label() + (op != null ? " (" + op.operationId() + ")" : "");
                         edges.add(new FlowEdge(a.id, t.work().id, call.line(), via, "http"));
                         a.refs.computeIfAbsent(call.line(), k -> new ArrayList<>())
@@ -1021,6 +1030,11 @@ public final class Analyzer {
         linkContracts(works, callers, implementers);
         markApiCallers(works, edges);
         return edges;
+    }
+
+    /** Does the import section name this identifier (`import { useUpdatePlayerMutation } from …`)? */
+    private static boolean imports(String importsText, String name) {
+        return importsText != null && Pattern.compile("(?<![\\w$])" + Pattern.quote(name) + "(?![\\w$])").matcher(importsText).find();
     }
 
     /**

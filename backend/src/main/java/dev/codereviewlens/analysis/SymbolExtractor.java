@@ -95,6 +95,13 @@ public final class SymbolExtractor {
             "@(BeforeEach|BeforeAll|AfterEach|AfterAll|Before|After|BeforeClass|AfterClass|BeforeMethod|AfterMethod)\\b(?!\\s*\\.)");
     /** Go: TestXxx, BenchmarkXxx, FuzzXxx in _test.go files. */
     private static final Pattern GO_TEST_NAME = Pattern.compile("^(Test|Benchmark|Fuzz)([A-Z_]\\w*)?$");
+    /**
+     * TS/JS class field whose value is a call with callbacks: `readonly items = rxResource({ stream: () => … })`,
+     * `readonly total = computed(() => …)`. The field is the unit; the callbacks in it are not methods of their own.
+     */
+    private static final Pattern FIELD_WITH_CALL = Pattern.compile(
+            "^\\s+(?:(?:public|private|protected|static|readonly|override)\\s+)*([A-Za-z_$][\\w$]*)\\s*[?!]?\\s*(?::[^=]+)?=\\s*[A-Za-z_$][\\w$.]*\\s*(?:<[^()]*>)?\\s*\\(");
+    private static final Pattern SCRIPT = Pattern.compile("\\.(ts|tsx|js|jsx|mjs|cjs)$");
     private static final Pattern PROPERTY_FUNCTION = Pattern.compile(
             "^\\s*(?:(?:public|private|protected|static|readonly)\\s+)*([A-Za-z_$][\\w$]*)\\s*[:=]\\s*(?:async\\s+)?(?:function\\b|\\([^)]*\\)\\s*(?::[^=]+)?=>|[A-Za-z_$][\\w$]*\\s*=>)");
 
@@ -104,6 +111,7 @@ public final class SymbolExtractor {
     public static List<Symbol> extract(CodeText text, String path) {
         List<Symbol> symbols = new ArrayList<>();
         boolean jsx = path.endsWith(".tsx") || path.endsWith(".jsx");
+        boolean script = SCRIPT.matcher(path).find();
         if (path.endsWith(".go")) {
             return withContainers(withLeadingComments(text, extractGo(text, path.endsWith("_test.go")), false));
         }
@@ -178,6 +186,13 @@ public final class SymbolExtractor {
                 }
                 symbols.add(new Symbol(m.group(1), "method", li + 1, end + 1, null));
                 continue;
+            }
+            if (script && (m = FIELD_WITH_CALL.matcher(line)).find() && !KEYWORDS.contains(m.group(1))) {
+                int end = text.statementEnd(li);
+                if (String.join("\n", code.subList(li, Math.min(end + 1, code.size()))).contains("=>")) {
+                    symbols.add(new Symbol(m.group(1), "method", li + 1, end + 1, null));
+                    continue;
+                }
             }
             if ((m = TYPED_METHOD_DECL.matcher(line)).find() && (m.group(1).equals("void") || !KEYWORDS.contains(m.group(1)))
                     && !KEYWORDS.contains(m.group(2))) {

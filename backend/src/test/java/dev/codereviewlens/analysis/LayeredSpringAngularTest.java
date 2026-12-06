@@ -341,6 +341,83 @@ class LayeredSpringAngularTest {
         assertTrue(Structure.isFrontend("client/src/app/features/players/pages/player-page.component.ts", null));
     }
 
+    @Test
+    void linksGeneratedClientCallsInReactiveFieldsToTheImplementingController() throws Exception {
+        String store = """
+                import { Injectable, inject, signal } from '@angular/core';
+                import { rxResource } from '@angular/core/rxjs-interop';
+                import { PlayersService } from '../../../gen';
+
+                @Injectable({ providedIn: 'root' })
+                export class PlayerStore {
+                  private readonly playersApi = inject(PlayersService);
+                  readonly selectedId = signal<string | null>(null);
+
+                  readonly player = rxResource({
+                    params: () => this.selectedId() ?? undefined,
+                    stream: ({ params }) => this.playersApi.getPlayer(params),
+                  });
+                }
+                """;
+        String lookalike = """
+                export class PlayerCache {
+                  cachedPlayer(id: string): string | null {
+                    return this.cache.getPlayer(id) ?? sessionStorage.getItem(id);
+                  }
+                }
+                """;
+        String controller = """
+                package ch.example.app.adapter.rest;
+
+                @RestController
+                @RequestMapping("/rest")
+                public class PlayerQueryController implements PlayersApi {
+
+                    @Override
+                    public ResponseEntity<PlayerDto> getPlayer(String playerId) {
+                        return ResponseEntity.ok(new PlayerDto(playerId));
+                    }
+                }
+                """;
+        String spa = """
+                package ch.example.app.adapter.configuration;
+
+                @Controller
+                public class SpaForwardingController {
+
+                    @GetMapping({"/players", "/players/{*path}"})
+                    public String forward() {
+                        return "forward:/index.html";
+                    }
+                }
+                """;
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("client/src/app/features/players/services/player-store.ts", store);
+        files.put("client/src/app/core/player-cache.ts", lookalike);
+        files.put(BASE + "adapter/rest/PlayerQueryController.java", controller);
+        files.put(BASE + "adapter/configuration/SpaForwardingController.java", spa);
+        List<DiffFile> diff = new ArrayList<>();
+        files.forEach((path, content) -> diff.add(added(path, content)));
+        RepoStructure structure = new RepoStructure(List.of(), false, List.of("api/openapi.yaml"),
+                OpenApi.operations("api/openapi.yaml", SPEC), List.of());
+        Analysis a = new Analyzer(defaultRules()).analyze(new Snapshot(1, "now", info(), diff), files, structure);
+
+        // the resource is one unit: its callbacks (params, stream) are no methods of their own
+        Segment player = segment(a, "PlayerStore.player");
+        assertTrue(a.segments().stream().noneMatch(s -> "PlayerStore.params".equals(s.symbol()) || "PlayerStore.stream".equals(s.symbol())));
+
+        // the call goes to the controller implementing the operation, not to the deep-link forward at /players
+        Segment getPlayer = segment(a, "PlayerQueryController.getPlayer");
+        List<Model.FlowEdge> http = a.flows().stream().flatMap(f -> f.edges().stream())
+                .filter(e -> e.kind().equals("http")).toList();
+        assertEquals(List.of(player.id() + " > " + getPlayer.id() + ": GET /rest/players/{} (getPlayer)"),
+                http.stream().map(e -> e.from() + " > " + e.to() + ": " + e.via()).distinct().toList());
+
+        // a method of the same name on something that is no API client, in a file without the generated client, is no call
+        Segment cached = segment(a, "PlayerCache.cachedPlayer");
+        assertTrue(http.stream().noneMatch(e -> e.from().equals(cached.id())));
+    }
+
     private static List<LineRef> refs(Segment s) {
         return s.lines().stream().filter(l -> l.refs() != null).flatMap(l -> l.refs().stream()).toList();
     }
