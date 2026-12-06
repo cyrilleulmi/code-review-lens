@@ -129,6 +129,22 @@
   }
 </header>
 
+<div class="fresh-slot">
+  @if (b && store.hostMovedOn() && dismissedHead() !== store.hostHead()) {
+    <div class="fresh-banner" role="alert">
+      <app-icon name="warning" [size]="16" class="warn-ico" />
+      <span class="msg">
+        <b>{{ t('Neue Commits auf {host}.', { host: store.provider().label }) }}</b>
+        {{ t('Diese Ansicht zeigt noch den Stand {loaded}, aktuell ist {head}.', { loaded: b.pr.headSha.substring(0, 7), head: (store.hostHead() ?? '').substring(0, 7) }) }}
+      </span>
+      <button type="button" class="reload" (click)="store.reload()"><app-icon name="refresh" [size]="13" /> {{ t('Jetzt neu laden') }}</button>
+      <button type="button" class="dismiss" (click)="dismissedHead.set(store.hostHead())" [title]="t('Ausblenden, bis wieder neue Commits kommen')">
+        <app-icon name="close" [size]="13" />
+      </button>
+    </div>
+  }
+</div>
+
 <div class="main">
   <nav class="stripe" [class.wide]="stripeWide()" [attr.aria-label]="t('Tool-Fenster')">
     <button type="button" class="tool-btn" [class.active]="tool() === 'prs'" (click)="toggleTool('prs')"

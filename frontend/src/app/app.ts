@@ -52,6 +52,8 @@ export class App {
   protected readonly store = inject(ReviewStore);
   private readonly workspace = inject(Workspace);
   protected readonly tool = signal<ToolWindow>('prs');
+  /** The head on the host whose banner «new commits» was closed: it comes back with the next new commit. */
+  protected readonly dismissedHead = signal<string | null>(null);
   /** The stripe at the left edge is unfolded: the tabs show the titles of their pull requests. Kept per browser. */
   protected readonly stripeWide = signal(readFlag('scr.stripeWide'));
   /** The tabs of the open pull requests as the stripe shows them. */

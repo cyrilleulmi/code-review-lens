@@ -22,6 +22,7 @@ Docker-Images: `culmi/code-review-lens:<version>` und `:latest` (= letztes Relea
 
 ### Geändert
 - **Commits wie im Git-Log:** Die Commit-Liste zeigt den neusten Commit zuoberst; die Nummern bleiben in der Reihenfolge der Commits.
+- **Warnbanner bei neuen Commits:** Gibt es auf dem Host neue Commits, steht zuoberst ein gut sichtbares Banner mit dem geladenen und dem aktuellen Stand und «Jetzt neu laden»; ✕ blendet es bis zum nächsten neuen Commit aus.
 - **Standardsprache Englisch:** Ein Browser, in dem noch keine Sprache gewählt wurde, startet neu auf Englisch statt auf Deutsch. Wer schon einmal umgeschaltet hat, behält seine Wahl (`localStorage` `scr.lang`); der Umschalter DE | EN in der Toolbar bleibt. (#29)
 - **Grosse Testklassen sind kein Befund mehr:** Die Fitness-Funktion «Grösste Datei» misst Testdateien an eigenen, viel höheren Grenzen (bis 1500 geänderte Zeilen gut, bis 3000 Hinweis statt 300 / 600). Eine Testklasse wächst mit jedem Fall; ihre Grösse allein sagt wenig. (#26)
 
