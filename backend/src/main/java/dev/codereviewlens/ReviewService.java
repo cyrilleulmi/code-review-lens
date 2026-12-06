@@ -70,6 +70,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
@@ -407,8 +408,10 @@ public class ReviewService {
         return related;
     }
 
-    /** At most this many API contracts are read per repository. */
+    /** At most this many API contracts are read per repository ... */
     private static final int MAX_CONTRACTS = 10;
+    /** ... out of this many files that may be one (by name or folder; the content decides, see OpenApi). */
+    private static final int MAX_CONTRACT_CANDIDATES = 30;
 
     /**
      * Repository directories, file paths and API contract operations at the PR head (architecture detection, links
@@ -418,16 +421,31 @@ public class ReviewService {
     private RepoStructure structure(PrRef ref, Snapshot snapshot) {
         Path file = prDirFile(ref, "structure.json");
         return store.read(file, RepoStructure.class)
-                .filter(s -> s.operations() != null && (s.files() != null || ref.number() == 0)).orElseGet(() -> {
+                .filter(s -> s.operations() != null && (s.files() != null || ref.number() == 0)
+                        // the structure of a whole repository comes from its archive (RepositorySnapshot), never from here
+                        && (ref.number() == 0 || (s.contractsVersion() != null && s.contractsVersion() >= RepoStructure.CONTRACTS_VERSION)))
+                .orElseGet(() -> {
             try {
                 ReviewProvider provider = provider(ref.provider());
                 String sha = snapshot.pr().headSha();
                 RepoStructure s = provider.directories(ref, sha);
                 List<ApiOperation> operations = new ArrayList<>();
-                List<String> contracts = s.contracts() == null ? List.of() : s.contracts();
-                for (String path : contracts.stream().limit(MAX_CONTRACTS).toList()) {
+                // by name (the provider's list) and, from the file listing, by folder or name with the content deciding
+                List<String> listed = new ArrayList<>(s.contracts() == null ? List.<String>of() : s.contracts());
+                if (s.files() != null) {
+                    listed.addAll(s.files());
+                }
+                List<String> contracts = new ArrayList<>();
+                for (String path : OpenApi.candidates(listed, MAX_CONTRACT_CANDIDATES)) {
+                    if (contracts.size() >= MAX_CONTRACTS) {
+                        break;
+                    }
                     try {
-                        provider.fileContent(ref, path, sha).ifPresent(text -> operations.addAll(OpenApi.operations(path, text)));
+                        provider.fileContent(ref, path, sha).filter(text -> OpenApi.isContract(path) || OpenApi.looksLikeContract(text))
+                                .ifPresent(text -> {
+                                    contracts.add(path);
+                                    operations.addAll(OpenApi.operations(path, text));
+                                });
                     } catch (ProviderException e) {
                         Log.warnf("API contract %s not readable: %s", path, e.getMessage());
                     }
@@ -722,12 +740,7 @@ public class ReviewService {
     }
 
     public Comment postComment(PrRef ref, NewComment comment) {
-        if (ref.number() == 0) {
-            throw new ProviderException(400, "Beim ganzen Repository gibt es keinen Pull Request, an den Kommentare gehen könnten");
-        }
-        if (comment.body() == null || comment.body().isBlank()) {
-            throw new ProviderException(400, "Kommentar ist leer");
-        }
+        checkComment(ref, comment);
         Snapshot snapshot = store.read(snapshotFile(ref), Snapshot.class)
                 .orElseThrow(() -> new ProviderException(409, "PR zuerst öffnen"));
         return provider(ref.provider()).postComment(ref, snapshot, comment);
@@ -743,6 +756,132 @@ public class ReviewService {
         List<Comment> comments = provider.comments(ref);
         store.write(prDirFile(ref, "comments.json"), comments);
         return comments;
+    }
+
+    // ------------------------------------------------------------------ drafts
+
+    /** The comments written here and not yet published (drafts.json), oldest first. */
+    public List<Model.Draft> drafts(PrRef ref) {
+        if (ref.number() == 0) {
+            return List.of();
+        }
+        synchronized (lock(ref)) {
+            return readDrafts(ref);
+        }
+    }
+
+    /** Keeps a comment as a draft: only here until the drafts are published. Answers with all drafts. */
+    public List<Model.Draft> addDraft(PrRef ref, NewComment comment) {
+        checkComment(ref, comment);
+        synchronized (lock(ref)) {
+            List<Model.Draft> drafts = new ArrayList<>(readDrafts(ref));
+            drafts.add(new Model.Draft(UUID.randomUUID().toString(), Instant.now().toString(), comment));
+            return writeDrafts(ref, drafts);
+        }
+    }
+
+    /** Changes the text of a draft; where it goes stays. Answers with all drafts. */
+    public List<Model.Draft> updateDraft(PrRef ref, String id, String body) {
+        if (body == null || body.isBlank()) {
+            throw new ProviderException(400, "Kommentar ist leer");
+        }
+        synchronized (lock(ref)) {
+            List<Model.Draft> drafts = new ArrayList<>(readDrafts(ref));
+            int i = draftIndex(drafts, id);
+            Model.Draft d = drafts.get(i);
+            drafts.set(i, new Model.Draft(d.id(), d.createdAt(), d.comment().withBody(body)));
+            return writeDrafts(ref, drafts);
+        }
+    }
+
+    public List<Model.Draft> deleteDraft(PrRef ref, String id) {
+        synchronized (lock(ref)) {
+            List<Model.Draft> drafts = new ArrayList<>(readDrafts(ref));
+            drafts.remove(draftIndex(drafts, id));
+            return writeDrafts(ref, drafts);
+        }
+    }
+
+    /**
+     * Publishes all drafts on the code host, in the order they were written. Each one that is on the host leaves
+     * drafts.json; after a failure the rest stay, with the reason in the answer.
+     */
+    public Model.DraftsPublished publishDrafts(PrRef ref) {
+        if (ref.number() == 0) {
+            throw new ProviderException(400, "Beim ganzen Repository gibt es keinen Pull Request, an den Kommentare gehen könnten");
+        }
+        Snapshot snapshot = store.read(snapshotFile(ref), Snapshot.class)
+                .orElseThrow(() -> new ProviderException(409, "PR zuerst öffnen"));
+        ReviewProvider provider = provider(ref.provider());
+        synchronized (lock(ref)) {
+            List<Model.Draft> drafts = readDrafts(ref);
+            Set<Integer> posted = new TreeSet<>();
+            String error = null;
+            try {
+                provider.publish(ref, snapshot, drafts.stream().map(Model.Draft::comment).toList(), posted::add);
+            } catch (ProviderException e) {
+                error = e.getMessage();
+            }
+            List<Model.Draft> left = new ArrayList<>();
+            for (int i = 0; i < drafts.size(); i++) {
+                if (!posted.contains(i)) {
+                    left.add(drafts.get(i));
+                }
+            }
+            writeDrafts(ref, left);
+            return new Model.DraftsPublished(posted.size(), left, comments(ref), error);
+        }
+    }
+
+    /** Is the PR still what the UI shows? Its head and its comments, read live from the host. */
+    public Model.Freshness freshness(PrRef ref) {
+        if (ref.number() == 0) {
+            return new Model.Freshness(null, List.of());
+        }
+        String head;
+        try {
+            head = provider(ref.provider()).headSha(ref).orElse(null);
+        } catch (ProviderException e) {
+            Log.warnf("Head of %s not available: %s", ref.key(), e.getMessage());
+            head = null;
+        }
+        return new Model.Freshness(head, comments(ref));
+    }
+
+    private void checkComment(PrRef ref, NewComment comment) {
+        if (ref.number() == 0) {
+            throw new ProviderException(400, "Beim ganzen Repository gibt es keinen Pull Request, an den Kommentare gehen könnten");
+        }
+        if (comment == null || comment.body() == null || comment.body().isBlank()) {
+            throw new ProviderException(400, "Kommentar ist leer");
+        }
+    }
+
+    private static int draftIndex(List<Model.Draft> drafts, String id) {
+        for (int i = 0; i < drafts.size(); i++) {
+            if (drafts.get(i).id().equals(id)) {
+                return i;
+            }
+        }
+        throw new ProviderException(404, "Entwurf nicht gefunden");
+    }
+
+    private List<Model.Draft> readDrafts(PrRef ref) {
+        return List.of(store.read(prDirFile(ref, "drafts.json"), Model.Draft[].class).orElse(new Model.Draft[0]));
+    }
+
+    private List<Model.Draft> writeDrafts(PrRef ref, List<Model.Draft> drafts) {
+        Path file = prDirFile(ref, "drafts.json");
+        if (drafts.isEmpty()) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        } else {
+            store.write(file, drafts);
+        }
+        return List.copyOf(drafts);
     }
 
     // ------------------------------------------------------------------ approve & merge

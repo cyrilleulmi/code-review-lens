@@ -78,10 +78,15 @@ Alle PR-Endpunkte unter `/api/prs/{provider}/{owner}/{repo}/{number}`; `provider
 | GET | `…/{number}/blame?path=…` | Git-Blame einer geänderten Datei am PR-Stand (Cache unter `blame/`) |
 | GET | `…/{number}/comments` | Kommentare von GitHub oder GitLab (Inline + allgemein). `thread`: Id des Threads beim Host (GitLab: Discussion), `resolved`: Zustand des Threads, auf allen seinen Kommentaren gleich – `null`, wenn er sich nicht auflösen lässt (einfacher Kommentar, GitHub). |
 | GET | `…/{number}/status` | Stand des PRs auf dem Host, live gelesen: `state` (open, merged, closed), `headSha`, `approvedBy`, `approvedByMe`, `canApprove`, `approvalsLeft`, `canMerge`, `mergeable`, `blocker` (Grund auf Deutsch, warum er sich nicht mergen lässt), `squash`, `removeSourceBranch`, `pipeline`. 204 ohne Inhalt, wo Genehmigen und Mergen nicht unterstützt sind (GitHub, ganzes Repository). |
+| GET | `…/{number}/freshness` | Ist der geöffnete PR noch aktuell? Live gelesen: `headSha` (Head beim Host jetzt, `null`, wenn er es nicht sagt) und `comments` (alle Kommentare, wie bei `…/comments`). Das UI vergleicht beides mit dem, was es zeigt. Ganzes Repository: `null` und leer. |
 | PUT | `…/{number}/approval` | `{"approved":true}` genehmigt den PR sofort auf dem Host, `false` zieht die Genehmigung zurück. Antwort: neuer Stand. Genehmigt wird nur der geladene Head; hat der Host neuere Commits → 409. Nur GitLab; sonst 400. |
 | POST | `…/{number}/merge` | Mergt den PR sofort (nicht umkehrbar). Body `{}` oder `{"squash":…,"removeSourceBranch":…}` (ohne Angabe: wie im PR eingestellt). Antwort: neuer Stand. Nur der geladene Head; neuere Commits oder Ablehnung durch den Host → 409 mit Grund. Nur GitLab; sonst 400. |
 | PUT | `…/{number}/threads/{thread}/resolved` | `{"resolved":true}` löst einen Thread sofort auf dem Host auf, `false` öffnet ihn wieder. Antwort: alle Kommentare im neuen Stand. Nur GitLab; sonst 400. |
-| POST | `…/{number}/comments` | Kommentar sofort veröffentlichen: inline `{path,line,side,body}` (+ `oldLine`/`newLine` für Kontextzeilen, von GitLab benötigt), Antwort `{inReplyTo,body}`, allgemein `{body}` |
+| POST | `…/{number}/comments` | Kommentar sofort veröffentlichen: inline `{path,line,side,body}` (+ `oldLine`/`newLine` für Kontextzeilen, von GitLab benötigt; über mehrere Zeilen dazu die erste Zeile als `startLine`, `startSide`, `startOldLine`, `startNewLine`), Antwort `{inReplyTo,body}`, allgemein `{body}` |
+| GET | `…/{number}/drafts` | Entwürfe (`drafts.json`), älteste zuerst: `{id, createdAt, comment}`, `comment` wie bei `POST …/comments` |
+| POST | `…/{number}/drafts` | Kommentar als Entwurf speichern (Body wie `POST …/comments`). Antwort: alle Entwürfe |
+| PUT / DELETE | `…/{number}/drafts/{id}` | Text eines Entwurfs ändern (`{"body":…}`) bzw. Entwurf löschen. Antwort: alle Entwürfe |
+| POST | `…/{number}/drafts/publish` | Alle Entwürfe auf dem Host veröffentlichen (GitHub: neue Inline-Kommentare als ein Review). Antwort: `{published, drafts, comments, error}` – `drafts` sind die übrigen (nach einem Fehler), `error` der Grund auf Deutsch |
 
 Fehler kommen als `{"message": "…"}` mit passendem HTTP-Status.
 
@@ -92,7 +97,7 @@ Angular 22, standalone Komponenten, Signals, zoneless, `OnPush`.
 | Datei | Aufgabe |
 |---|---|
 | `review.store.ts` | Zentraler Zustand (Signals), Hash-Routing (`#/github/o/r/12/c/<sha>/flow/flow-1`), optimistische Markierungen pro Ort («Slots» = Segment an einem Ort), Commit-Filter (filtert Slots, Fortschritt und Markierungen auf die Zeilen eines Commits), Blame-Cache, Neuladen des Status beim Fokus des Fensters (damit Änderungen von Agenten sofort erscheinen). |
-| `app.*` | IntelliJ-Shell: Main-Toolbar, Tool-Window-Stripe, verschiebbares Tool-Fenster, Breadcrumbs, Statusleiste, Shortcuts Alt+1/Alt+2. |
+| `app.*` | IntelliJ-Shell: Main-Toolbar, Warnbanner bei neuen Commits auf dem Host, Tool-Window-Stripe, verschiebbares Tool-Fenster, Breadcrumbs, Statusleiste, Shortcuts Alt+1/Alt+2. |
 | `pr-list.ts` | Tool-Fenster «Pull Requests»: Suche, Filter, zuletzt geöffnet, angepinnte Repositories, eigene Pull Requests nach Repository; die Verbindungen eingeklappt am Fuss. |
 | `workspace.ts` | Was zwischen den Pull Requests bleibt (pro Browser): die Tabs der offenen Pull Requests mit ihren Farben, zuletzt geöffnete, angepinnte Repositories samt ihren offenen Pull Requests; Regeln fürs Gruppieren, Filtern und «vor …». |
 | `pr-item.ts` | Ein Pull Request als Listeneintrag (Liste, Startseite, Schnellwechsel). |
@@ -102,8 +107,9 @@ Angular 22, standalone Komponenten, Signals, zoneless, `OnPush`.
 | `account-cookie.ts` | Dialog aus der Statusleiste: Session-Cookies eines SSO-Proxys vor dem Code-Host zur Laufzeit setzen oder entfernen. |
 | `connection-panel.ts` | Bereich «Verbindungen» oben in der Liste «Pull/Merge Requests» (`ConnectionPanel`): nichts verbunden ein hervorgehobener Kasten zum Verbinden, sonst «Alle» und eine Zeile pro Verbindung als Filter der Liste (`store.chooseHost`), Zahnrad pro Verbindung für ihr Formular, «Verbindung hinzufügen» (`NewConnectionForm`: Art, URL, Token, Cookie; setzt die Verbindung der Startkonfiguration, solange sie nicht eingerichtet ist). |
 | `connections.ts` | Formular einer Verbindung (`ConnectionForm`): URL (fest bei hinzugefügten), Token und Cookie des SSO-Proxys setzen, testen, speichern, auf die Startkonfiguration zurücksetzen oder (hinzugefügte) entfernen; zeigt pro Feld, woher der Wert kommt. |
-| `review-tree.*` | Tool-Fenster «Review»: Kategorien / Flows / Dateien als Baum mit Fortschritt und ✓-Aktion, Tab *Commits*. |
-| `commit-list.ts` | Commits des PRs mit Fortschritt; Klick filtert alle Ansichten auf einen Commit, ✓ markiert seine Zeilen (Review-Fenster und Übersicht). |
+| `review-tree.*` | Tool-Fenster «Review»: Kategorien / Flows / Dateien als Baum mit Fortschritt und ✓-Aktion, Suchfeld, Tab *Commits*. |
+| `tree-filter.ts` | Suche im Baum wie in IntelliJ: Suchwörter, Treffer in Name, Hinweis und Code, Baum auf die Treffer samt Pfad kürzen, Treffer im Namen hervorheben. |
+| `commit-list.ts` | Commits des PRs mit Fortschritt, der neuste zuoberst (wie ein Git-Log); Klick filtert alle Ansichten auf einen Commit, ✓ markiert seine Zeilen (Review-Fenster und Übersicht). |
 | `overview.*` | PR-Übersicht: Fortschritt, vorgeschlagene Reihenfolge, Beschreibung, allgemeine Kommentare, letzte Markierungen. |
 | `group-view.ts` | Liste von Code-Blöcken (Kategorie, Gruppe, Datei) mit Fokus-Leiste (einzeln durchgehen, alle ein-/ausklappen). |
 | `flow-view.*` | Die zwei Diagramme eines Flows untereinander – Aufrufgraph (SVG) und Abfolge (`sequence-diagram.ts`), beim Abspielen in beiden derselbe Aufruf – + Code-Blöcke in Aufrufreihenfolge (beim Abspielen nur die des Aufrufs), eingerückt nach Tiefe, mit Verbindungslinien von der Aufrufzeile zum aufgerufenen Block. Schritte aus-/einblenden (einzeln oder alle ausserhalb eines Zweigs), Erledigte ausblenden, Schritt für Schritt. Diagramm und Code je auf Methoden- oder Klassenebene, das Diagramm auch mit Methoden im Rahmen ihrer Klasse (Umschalter; der Code folgt dem Diagramm, bis er eine eigene Ebene bekommt). |
@@ -119,6 +125,7 @@ Angular 22, standalone Komponenten, Signals, zoneless, `OnPush`.
 | `sequence-player.ts`, `sequence-controls.ts` | Abspielen einer Abfolge: aktueller Aufruf, Takt und Tempo (`SequencePlayer`) und die Knöpfe dazu. Flow-Diagramm, Sequenzdiagramm und Komponentendiagramm zeigen den Aufruf, bei dem der Player steht. |
 | `call-sites.ts` | Aufrufstellen im Code: sucht zu den Verweisen einer Zeile (`refs`) die Stelle des Aufrufs im Zeilentext und setzt die Bubble ins hervorgehobene HTML. Nur Darstellung; welche Zeile was aufruft, kommt aus der Analyse. |
 | `flow-layout.ts` | Anordnung des Flow-Diagramms: übergibt Knoten, Rahmen und Verbindungen an ELK (`elkjs`, EPL-2.0, per `import()` als eigener Chunk nachgeladen) und liefert Positionen und Kantenführung; dazu Pfade mit runden Ecken, einfache Kurven für von Hand verschobene Knoten und der Rahmen um seine Knoten. |
+| `markdown.ts`, `markdown-diff.ts` | Markdown rendern (GFM über `marked`, `DOMPurify`, Mermaid nachgeladen); Vorschau einer geänderten Datei in Blöcken mit farbigen Änderungen (wortgenau, wo die Wörter zusammenpassen), Klick zeigt den Quell-Diff; in `code-block` als «Vorschau» der ganzen Datei mit den Änderungen des Blocks hervorgehoben. |
 | `split-diff.ts` | Seite-an-Seite-Ansicht der Code-Blöcke: welche entfernte Zeile neben welcher neuen steht und ob ein Block überhaupt zwei Seiten hat. |
 | `acceptance.ts` | Spiegel von `LineAcceptance.java`: Status einer Zeile pro Ort (offen / halb akzeptiert / akzeptiert) und wo sie sonst schon akzeptiert ist. Die beiden müssen gleich bleiben (je ein Test pro Seite). |
 | `accept-boxes.ts` | Wie der Zustand gezeigt und geklickt wird: ein Kästchen pro Ort einer Zeile (das des gezeigten Orts vorne, die anderen akzeptieren überall), «überall akzeptieren» und zurücknehmen, Stufe offen / hier (grün) / überall (blau). Die Regeln selbst bleiben in `acceptance.ts`. |

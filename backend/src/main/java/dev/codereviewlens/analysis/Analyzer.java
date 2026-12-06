@@ -8,6 +8,7 @@ import dev.codereviewlens.analysis.category.SegmentFacts;
 import dev.codereviewlens.model.Model;
 import dev.codereviewlens.model.Model.Analysis;
 import dev.codereviewlens.model.Model.ApiOperation;
+import dev.codereviewlens.model.Model.CodeFinding;
 import dev.codereviewlens.model.Model.ArchitectureInfo;
 import dev.codereviewlens.model.Model.CaseMatrix;
 import dev.codereviewlens.model.Model.CaseRow;
@@ -53,6 +54,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -117,7 +119,7 @@ public final class Analyzer {
     private static final Pattern API_LAYER = Pattern.compile("(?i)(resource|controller|endpoint|handler|route|/api/|/rest/|/web/)");
     private static final Pattern DOMAIN_DIR = Pattern.compile("(?i)/(domain|model|models|entity|entities)/");
     /** Bump when the analysis logic changes, so stored analyses are recomputed. */
-    public static final int VERSION = 33;
+    public static final int VERSION = 35;
 
     /** Asynchronous / framework entry points: shown as the trigger in the title of a flow that starts there. */
     private static final List<Map.Entry<Pattern, String>> TRIGGERS = List.of(
@@ -131,9 +133,24 @@ public final class Analyzer {
     /** A method call on some receiver: `this.api.updatePlayer(`, `inject(X).getPlayer(`, `api?.list(`. */
     private static final Pattern MEMBER_CALL = Pattern.compile("(?:([\\w$]+)|[)\\]])\\s*\\??\\.\\s*([\\w$]+)\\s*(?:<[^()]*?>)?\\s*\\(");
     /** A class that implements an interface generated from an OpenAPI contract (`implements PlayersApi`). */
-    private static final Pattern IMPLEMENTS_API = Pattern.compile("(\\bimplements\\b|\\)\\s*:|\\bclass\\s+\\w+\\s*:)[^{]*\\b\\w+Api(Delegate)?\\b");
+    /**
+     * A class that implements what a generator made of the contract: `implements PlayersApi` / `PlayersApiDelegate`
+     * (Spring, JAX-RS), Kotlin `: PlayersApi`, a generated base class (`extends PlayersApiController`,
+     * `PlayersApiService`, C# `: PlayersApiController`, NSwag `PlayersControllerBase`), Go `PlayersAPIServicer`.
+     */
+    private static final Pattern IMPLEMENTS_API = Pattern.compile(
+            "(\\bimplements\\b|\\bextends\\b|\\)\\s*:|\\bclass\\s+\\w+\\s*(<[^>]*>)?\\s*:)[^{]*\\b(\\w+(Api|API)(Delegate|Controller|Service|Servicer|Interface|Base)?|\\w+ControllerBase|(Strict)?ServerInterface)\\b");
+    /** A call without a receiver: `updatePlayer(id)`, `useGetPlayerQuery(id)` - functions and hooks of a generated client. */
+    private static final Pattern PLAIN_CALL = Pattern.compile("(?<![\\w$.])([\\w$]+)\\s*(?:<[^()]*?>)?\\s*\\(");
+    /** What stands in front of a declaration, not of a call. */
+    private static final Pattern DECLARES = Pattern.compile("\\b(function|def|func|fun|new|class|interface)\\s*\\*?\\s*$");
+    /** A receiver that is an API client by its name: `this.playersService.x()`, `playersApi.x()`, `client.x()`. */
+    private static final Pattern CLIENT_RECEIVER = Pattern.compile("(?i)(api|service|client|gateway|backend|resource|sdk)$");
+    /** What generators add to the name of an operation: `updatePlayerRaw`, `updatePlayer$Response`, `updatePlayerWithHttpInfo`, `useUpdatePlayerMutation`. */
+    private static final Pattern CLIENT_SUFFIX = Pattern.compile("(Raw|WithHttpInfo|Async|\\$Response|\\$Json|\\$Plain|\\$Any|(Lazy|Suspense|Infinite)?Query|Mutation)$");
     /** Frontend imports that point at a generated API client (used when no contract file is known). */
-    private static final Pattern GENERATED_CLIENT_IMPORT = Pattern.compile("['\"][^'\"]*(/gen/|/generated/|openapi|/api['\"/])");
+    private static final Pattern GENERATED_CLIENT_IMPORT = Pattern.compile(
+            "(?i)['\"][^'\"]*(/gen['\"/]|/generated['\"/]|/__generated__/|openapi|swagger|api-client|apiclient|/api['\"/]|-api['\"/]|/sdk['\"/])");
     /** Table names in migrations: Liquibase `tableName: x` / `tableName="x"`, SQL `create/alter/... table x`. */
     private static final List<Pattern> TABLE_IN_MIGRATION = List.of(
             Pattern.compile("tableName['\"]?\\s*[:=]\\s*['\"]?(?:[\\w]+\\.)?([\\w]+)"),
@@ -373,7 +390,9 @@ public final class Analyzer {
                 ruleChecks,
                 // the whole repository: every setup piece would be "new" and affect only new tests - nothing to warn about
                 repository ? List.of() : setupImpacts(works, specList, related, relatedSources),
-                types);
+                types,
+                // the whole repository: every line is "added" - a list of all literals of the code base, no review
+                repository ? List.of() : codeFindings(works));
     }
 
     // ------------------------------------------------------------------ signatures and the types they name
@@ -631,6 +650,36 @@ public final class Analyzer {
         return "tests".equals(w.category);
     }
 
+    /**
+     * Code-Befunde ({@link CodeChecks}): the added lines of source code - a language with symbols, no test, nothing
+     * generated or configured (commitChecks.notCode, codeChecks.notCode), no path rule without symbols.
+     */
+    private List<CodeFinding> codeFindings(List<Work> works) {
+        CodeChecks checks = new CodeChecks(rules);
+        if (!checks.enabled()) {
+            return List.of();
+        }
+        List<CodeChecks.Line> lines = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Work w : works) {
+            String path = w.file.path();
+            if (w.ctx == null || isTest(w) || !Languages.hasSymbols(w.file.language()) || !checks.isCode(path)
+                    || rules.commitChecks.notCode().stream().anyMatch(p -> p.matcher(path).matches())
+                    || (w.rule != null && !w.rule.symbols())) {
+                continue;
+            }
+            CodeText text = w.ctx.text;
+            for (DiffLine d : w.changed) {
+                Integer n = d.newLine();
+                if (!"add".equals(d.type()) || n == null || n < 1 || n > text.lines.size() || !seen.add(path + "\0" + n)) {
+                    continue;
+                }
+                lines.add(new CodeChecks.Line(w.id, path, n, text.lines.get(n - 1), text.code.get(n - 1), text.visible.get(n - 1)));
+            }
+        }
+        return checks.check(lines);
+    }
+
     private static boolean isTestCase(Work w) {
         return isTest(w) && w.symbol != null && w.symbol.kind().equals("test");
     }
@@ -822,6 +871,9 @@ public final class Analyzer {
                 if (b.ctx != a.ctx && !importsFrom(a.ctx, b)) {
                     continue;
                 }
+                if (crossRuntime(a, b)) {
+                    continue; // TypeScript does not call Java: an equal name across the stack is a request (findHttpEdges)
+                }
                 List<Integer> all = references(a, b, lines);
                 // where b is called, the edge shows a call: a line that only names it (a parameter of that name) comes second
                 List<Integer> calls = callLines(a, b, all);
@@ -835,6 +887,16 @@ public final class Analyzer {
         return edges;
     }
 
+    private static final Set<String> SCRIPT_LANGUAGES = Set.of("typescript", "javascript");
+    private static final Set<String> SERVER_LANGUAGES = Set.of("java", "kotlin", "csharp", "go");
+
+    /** One side runs in the browser or in Node, the other on the JVM, in .NET or as a Go binary: no direct call. */
+    private static boolean crossRuntime(Work a, Work b) {
+        String x = a.file.language();
+        String y = b.file.language();
+        return (SCRIPT_LANGUAGES.contains(x) && SERVER_LANGUAGES.contains(y)) || (SERVER_LANGUAGES.contains(x) && SCRIPT_LANGUAGES.contains(y));
+    }
+
     /**
      * REST across the stack: HTTP calls in one segment matched to an endpoint in another. Calls: a literal URL
      * (`http.put('/api/x')`, `fetch`) or a generated client method named like an operationId of the API contract
@@ -845,8 +907,7 @@ public final class Analyzer {
     private List<FlowEdge> findHttpEdges(List<Work> works, List<FlowEdge> callEdges, List<ApiOperation> operations) {
         record Target(Work work, Http.Endpoint endpoint, ApiOperation operation) {
         }
-        Map<String, List<ApiOperation>> byOperationId = new HashMap<>();
-        operations.forEach(o -> byOperationId.computeIfAbsent(o.operationId(), k -> new ArrayList<>()).add(o));
+        Map<String, List<ApiOperation>> byOperationId = operationsByKey(operations);
         List<Target> targets = new ArrayList<>();
         // methods of classes implementing generated API interfaces, by name (works without a contract, too)
         Map<String, List<Work>> implementations = new HashMap<>();
@@ -863,8 +924,8 @@ public final class Analyzer {
                 if (e != null) {
                     targets.add(new Target(b, e, null));
                 } else if (!b.frontend && IMPLEMENTS_API.matcher(String.join(" ", classHead(b))).find()) {
-                    implementations.computeIfAbsent(b.symbol.name(), k -> new ArrayList<>()).add(b);
-                    for (ApiOperation o : byOperationId.getOrDefault(b.symbol.name(), List.of())) {
+                    implementations.computeIfAbsent(operationKey(b.symbol.name()), k -> new ArrayList<>()).add(b);
+                    for (ApiOperation o : byOperationId.getOrDefault(operationKey(b.symbol.name()), List.of())) {
                         targets.add(new Target(b, new Http.Endpoint(o.method(), o.path()), o));
                         b.trigger = b.trigger != null ? b.trigger : o.method() + " " + o.path();
                     }
@@ -901,21 +962,43 @@ public final class Analyzer {
                     if (idx < 0 || idx >= a.ctx.text.code.size()) {
                         continue;
                     }
-                    Matcher m = MEMBER_CALL.matcher(a.ctx.text.code.get(idx));
+                    String code = a.ctx.text.code.get(idx);
+                    // (receiver or null, name): `x.updatePlayer(`, and calls without a receiver - functions and hooks
+                    List<String[]> found = new ArrayList<>();
+                    Matcher m = MEMBER_CALL.matcher(code);
                     while (m.find()) {
-                        String name = m.group(2);
-                        if ("this".equals(m.group(1)) || localCalls.contains(a.id + ">" + name)) {
-                            continue; // own method, or a changed wrapper of the same name (that one calls the API)
+                        if (!"this".equals(m.group(1))) { // not an own method
+                            found.add(new String[] {m.group(1) == null ? "" : m.group(1), m.group(2)});
                         }
-                        for (ApiOperation o : byOperationId.getOrDefault(name, List.of())) {
+                    }
+                    m = PLAIN_CALL.matcher(code);
+                    while (m.find()) {
+                        boolean own = a.symbol != null && a.symbol.name().equals(m.group(1));
+                        if (!own && !DECLARES.matcher(code.substring(0, m.start())).find()) {
+                            found.add(new String[] {null, m.group(1)});
+                        }
+                    }
+                    for (String[] f : found) {
+                        String name = f[1];
+                        if (localCalls.contains(a.id + ">" + name)) {
+                            continue; // a changed wrapper of the same name (that one calls the API)
+                        }
+                        String key = clientOperationKey(name, byOperationId.keySet(), implementations.keySet());
+                        // a generated client: the file imports one, the receiver is an API client by its name, or the
+                        // function (hook) is imported - not `sessionStorage.getItem(…)` or `this.cache.getPlayer(…)`
+                        // that only share the name with an operation
+                        boolean client = generatedClient
+                                || (f[0] == null ? imports(a.ctx.importsText, name) : f[0].isEmpty() || CLIENT_RECEIVER.matcher(f[0]).find());
+                        for (ApiOperation o : client ? byOperationId.getOrDefault(key, List.of()) : List.<ApiOperation>of()) {
                             Http.Call call = new Http.Call(o.method(), Http.normalisePath("{}" + o.path()), idx + 1);
                             calls.add(call);
                             viaOperation.put(call, o);
                             callers.computeIfAbsent(o, k -> new LinkedHashSet<>()).add(a);
                         }
                         // no contract known: a generated client method straight to the implementing method
-                        if (!byOperationId.containsKey(name) && generatedClient) {
-                            for (Work b : implementations.getOrDefault(name, List.of())) {
+                        boolean clientByName = generatedClient || (f[0] != null && CLIENT_RECEIVER.matcher(f[0]).find());
+                        if (!byOperationId.containsKey(key) && clientByName) {
+                            for (Work b : implementations.getOrDefault(key, List.of())) {
                                 if (seen.add(a.id + ">" + b.id)) {
                                     edges.add(new FlowEdge(a.id, b.id, idx + 1, name + "()", "http"));
                                     a.refs.computeIfAbsent(idx + 1, k -> new ArrayList<>()).add(new LineRef(b.id, name + "() → " + b.label()));
@@ -927,8 +1010,15 @@ public final class Analyzer {
             }
             for (Http.Call call : calls) {
                 ApiOperation op = viaOperation.get(call);
-                for (Target t : targets) {
-                    if (t.work() != a && t.work().file != a.file && Http.matches(call, t.endpoint()) && seen.add(a.id + ">" + t.work().id)) {
+                List<Target> fitting = targets.stream().filter(t -> Http.matches(call, t.endpoint())).toList();
+                if (fitting.isEmpty() && op != null) {
+                    // the base path of a contract (`servers: - url: /api/v1`) is often not in the code of the endpoint;
+                    // only then: an endpoint with the full path (the one implementing the operation) fits better than
+                    // one that only ends like it (a deep-link forward at `/players`)
+                    fitting = targets.stream().filter(t -> t.operation() == null && Http.matchesWithoutBase(call, t.endpoint())).toList();
+                }
+                for (Target t : fitting) {
+                    if (t.work() != a && t.work().file != a.file && seen.add(a.id + ">" + t.work().id)) {
                         String via = t.endpoint().label() + (op != null ? " (" + op.operationId() + ")" : "");
                         edges.add(new FlowEdge(a.id, t.work().id, call.line(), via, "http"));
                         a.refs.computeIfAbsent(call.line(), k -> new ArrayList<>())
@@ -940,6 +1030,48 @@ public final class Analyzer {
         linkContracts(works, callers, implementers);
         markApiCallers(works, edges);
         return edges;
+    }
+
+    /** Does the import section name this identifier (`import { useUpdatePlayerMutation } from …`)? */
+    private static boolean imports(String importsText, String name) {
+        return importsText != null && Pattern.compile("(?<![\\w$])" + Pattern.quote(name) + "(?![\\w$])").matcher(importsText).find();
+    }
+
+    /**
+     * The name of an operation as generators compare it: without separators and case - `get-player`, `get_player`,
+     * `GetPlayer` (Go, C#) and `getPlayer` are the same operation.
+     */
+    static String operationKey(String name) {
+        return name.replaceAll("[^A-Za-z0-9]", "").toLowerCase(Locale.ROOT);
+    }
+
+    private static Map<String, List<ApiOperation>> operationsByKey(List<ApiOperation> operations) {
+        Map<String, List<ApiOperation>> byKey = new HashMap<>();
+        operations.forEach(o -> byKey.computeIfAbsent(operationKey(o.operationId()), k -> new ArrayList<>()).add(o));
+        return byKey;
+    }
+
+    /**
+     * The operation a client call names: the name itself, or without what generators add - `updatePlayerRaw`,
+     * `updatePlayer$Response`, `updatePlayerWithHttpInfo`, the hooks `useUpdatePlayerMutation` / `useGetPlayerQuery` /
+     * `useGetPlayer`. The first form that is a known operation (or implementation) wins.
+     */
+    static String clientOperationKey(String name, Set<String> operations, Set<String> implementations) {
+        List<String> forms = new ArrayList<>(List.of(name));
+        String stripped = CLIENT_SUFFIX.matcher(name).replaceFirst("");
+        forms.add(stripped);
+        for (String f : List.of(name, stripped)) {
+            if (f.length() > 3 && f.startsWith("use") && Character.isUpperCase(f.charAt(3))) {
+                forms.add(f.substring(3));
+            }
+        }
+        for (String f : forms) {
+            String key = operationKey(f);
+            if (!key.isEmpty() && (operations.contains(key) || implementations.contains(key))) {
+                return key;
+            }
+        }
+        return operationKey(name);
     }
 
     /** Changed lines of an API contract jump to the (changed) callers and implementations of that operation. */
@@ -1845,8 +1977,7 @@ public final class Analyzer {
      * the segment's lines. added: that line is added in the PR (a new endpoint).
      */
     private static Map<String, List<TestRules.EndpointAt>> endpoints(List<Work> works, List<ApiOperation> operations) {
-        Map<String, List<ApiOperation>> byOperationId = new HashMap<>();
-        operations.forEach(o -> byOperationId.computeIfAbsent(o.operationId(), k -> new ArrayList<>()).add(o));
+        Map<String, List<ApiOperation>> byOperationId = operationsByKey(operations);
         Map<String, List<TestRules.EndpointAt>> result = new LinkedHashMap<>();
         for (Work w : works) {
             if (w.ctx == null || isTest(w)) {
@@ -1865,7 +1996,7 @@ public final class Analyzer {
                 if (e != null) {
                     found.add(new TestRules.EndpointAt(e, decl, added.contains(decl)));
                 } else if (!w.frontend && IMPLEMENTS_API.matcher(String.join(" ", classHead(w))).find()) {
-                    for (ApiOperation o : byOperationId.getOrDefault(w.symbol.name(), List.of())) {
+                    for (ApiOperation o : byOperationId.getOrDefault(operationKey(w.symbol.name()), List.of())) {
                         found.add(new TestRules.EndpointAt(new Http.Endpoint(o.method(), o.path()), decl, added.contains(decl)));
                     }
                 }

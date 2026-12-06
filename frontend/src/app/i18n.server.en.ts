@@ -182,6 +182,7 @@ export const SERVER_EN: Record<string, string> = {
   'Beim ganzen Repository gibt es keinen Pull Request, an den Kommentare gehen könnten':
     'For the whole repository there is no pull request that comments could go to',
   'Kommentar ist leer': 'Comment is empty',
+  'Entwurf nicht gefunden': 'Draft not found',
   'Keine Angaben zur Verbindung': 'No details of the connection',
   'Das Token enthält Zeichen, die in einem HTTP-Header nicht erlaubt sind (z. B. Zeilenumbrüche).':
     'The token contains characters that are not allowed in an HTTP header (e.g. line breaks).',

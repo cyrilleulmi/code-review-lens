@@ -25,6 +25,15 @@
         <button type="button" class="tb-btn small" (click)="store.stepCommit(1)" [title]="t('Nächster Commit')"><app-icon name="arrowRight" [size]="13" /></button>
         <button type="button" class="tb-btn small" (click)="store.setCommitFilter(null)" [title]="t('Alle Commits zeigen')"><app-icon name="close" [size]="12" /></button>
       </span>
+    } @else if (store.activeCommits().length > 1) {
+      <span class="widget commit" [title]="commitsTitle()">
+        <button type="button" class="tb-btn small" (click)="store.stepCommit(-1)" [title]="t('Vorheriger Commit')"><app-icon name="arrowLeft" [size]="13" /></button>
+        <app-icon name="commit" [size]="14" />
+        <span class="no">{{ store.activeCommits().length }}/{{ store.commits()?.commits?.length }}</span>
+        <span class="t">{{ t('{n} Commits: {list}', { n: store.activeCommits().length, list: commitNumbers() }) }}</span>
+        <button type="button" class="tb-btn small" (click)="store.stepCommit(1)" [title]="t('Nächster Commit')"><app-icon name="arrowRight" [size]="13" /></button>
+        <button type="button" class="tb-btn small" (click)="store.setCommitFilter(null)" [title]="t('Alle Commits zeigen')"><app-icon name="close" [size]="12" /></button>
+      </span>
     } @else if (store.sinceReviewActive()) {
       @let sp = store.sinceReviewProgress();
       <span class="widget commit" [title]="t('Nur Zeilen, die seit deinem letzten Review neu sind oder sich geändert haben')">
@@ -77,7 +86,19 @@
     <button type="button" class="tb-btn" (click)="store.reanalyse()" [title]="t('Neu analysieren (Regeln aus rules.json)')">
       <app-icon name="analyse" />
     </button>
-    <button type="button" class="tb-btn" (click)="store.reload()" [title]="t('Von {host} neu laden', { host: store.provider().label })">
+    @if (store.unseenComments().length; as n) {
+      <button type="button" class="tb-pill" (click)="showNewComments()" [title]="newCommentsTitle()">
+        <app-icon name="comment" [size]="13" /> {{ n === 1 ? t('1 neuer Kommentar') : t('{n} neue Kommentare', { n }) }}
+      </button>
+    }
+    @if (store.drafts().length; as n) {
+      <button type="button" class="tb-pill draft" [disabled]="store.publishing()" (click)="store.publishDrafts()"
+              [title]="t('Alle Entwürfe auf {host} veröffentlichen', { host: store.provider().label })">
+        <app-icon name="comment" [size]="13" /> {{ store.publishing() ? t('Veröffentliche …') : t('{n} Entwürfe veröffentlichen', { n }) }}
+      </button>
+    }
+    <button type="button" class="tb-btn" [class.fresh]="store.hostMovedOn()" (click)="store.reload()"
+            [title]="store.hostMovedOn() ? t('Neue Commits auf {host} – neu laden', { host: store.provider().label }) : t('Von {host} neu laden', { host: store.provider().label })">
       <app-icon name="refresh" />
     </button>
     <a class="tb-btn" [href]="b.pr.url" target="_blank" rel="noopener" [title]="t('Auf {host} öffnen', { host: store.provider().label })"><app-icon name="external" /></a>
@@ -107,6 +128,22 @@
     }
   }
 </header>
+
+<div class="fresh-slot">
+  @if (b && store.hostMovedOn() && dismissedHead() !== store.hostHead()) {
+    <div class="fresh-banner" role="alert">
+      <app-icon name="warning" [size]="16" class="warn-ico" />
+      <span class="msg">
+        <b>{{ t('Neue Commits auf {host}.', { host: store.provider().label }) }}</b>
+        {{ t('Diese Ansicht zeigt noch den Stand {loaded}, aktuell ist {head}.', { loaded: b.pr.headSha.substring(0, 7), head: (store.hostHead() ?? '').substring(0, 7) }) }}
+      </span>
+      <button type="button" class="reload" (click)="store.reload()"><app-icon name="refresh" [size]="13" /> {{ t('Jetzt neu laden') }}</button>
+      <button type="button" class="dismiss" (click)="dismissedHead.set(store.hostHead())" [title]="t('Ausblenden, bis wieder neue Commits kommen')">
+        <app-icon name="close" [size]="13" />
+      </button>
+    </div>
+  }
+</div>
 
 <div class="main">
   <nav class="stripe" [class.wide]="stripeWide()" [attr.aria-label]="t('Tool-Fenster')">

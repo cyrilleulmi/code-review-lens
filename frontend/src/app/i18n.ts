@@ -14,6 +14,9 @@ export type Lang = 'de' | 'en';
 
 const STORAGE_KEY = 'scr.lang';
 
+/** The language of a browser that has not chosen one: English. German stays the source language of the texts. */
+export const DEFAULT_LANG: Lang = 'en';
+
 export const lang = signal<Lang>(readLang());
 
 export function setLang(value: Lang): void {
@@ -77,5 +80,5 @@ function readLang(): Lang {
   } catch {
     // storage unavailable
   }
-  return 'de';
+  return DEFAULT_LANG;
 }

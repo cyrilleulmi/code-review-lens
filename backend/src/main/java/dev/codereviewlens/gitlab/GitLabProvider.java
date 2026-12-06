@@ -603,8 +603,8 @@ public class GitLabProvider extends HostProvider {
     private Comment toComment(JsonNode note, Comment root, PrRef ref, String thread, Boolean resolved) {
         JsonNode pos = note.path("position");
         boolean inline = pos.isObject() && "text".equals(pos.path("position_type").asText());
-        String path = null, side = null, key = null;
-        Integer line = null;
+        String path = null, side = null, key = null, startKey = null;
+        Integer line = null, startLine = null;
         if (inline) {
             Integer newLine = pos.hasNonNull("new_line") ? pos.get("new_line").asInt() : null;
             Integer oldLine = pos.hasNonNull("old_line") ? pos.get("old_line").asInt() : null;
@@ -612,6 +612,17 @@ public class GitLabProvider extends HostProvider {
             line = newLine != null ? newLine : oldLine;
             side = newLine != null ? "RIGHT" : "LEFT";
             key = line == null ? null : (newLine != null ? "N" : "O") + line;
+            JsonNode start = pos.path("line_range").path("start");
+            if (start.isObject()) {
+                boolean old = "old".equals(start.path("type").asText()) || !start.hasNonNull("new_line");
+                Integer n = old ? (start.hasNonNull("old_line") ? start.get("old_line").asInt() : null)
+                        : start.get("new_line").asInt();
+                String k = n == null ? null : (old ? "O" : "N") + n;
+                if (k != null && !k.equals(key)) {
+                    startLine = n;
+                    startKey = k;
+                }
+            }
         }
         String url = host() + "/" + ref.owner().replace('~', '/') + "/" + ref.repo() + "/-/merge_requests/"
                 + ref.number() + "#note_" + note.path("id").asLong();
@@ -620,11 +631,13 @@ public class GitLabProvider extends HostProvider {
             line = root.line();
             side = root.side();
             key = root.key();
+            startLine = root.startLine();
+            startKey = root.startKey();
         }
         String kind = inline || (root != null && "review".equals(root.kind())) ? "review" : "issue";
         return new Comment(note.path("id").asLong(), kind, path, line, side, key, note.path("body").asText(),
                 note.path("author").path("username").asText(), note.path("author").path("avatar_url").asText(null),
-                note.path("created_at").asText(), url, root == null ? null : root.id(), thread, resolved);
+                note.path("created_at").asText(), url, root == null ? null : root.id(), thread, resolved, startLine, startKey);
     }
 
     /** PUT /discussions/:id?resolved= resolves or reopens all resolvable notes of the thread. */
@@ -647,7 +660,7 @@ public class GitLabProvider extends HostProvider {
             Comment reply = toComment(note, null, ref, discussionId, resolved(List.of(note)));
             return new Comment(reply.id(), "review", reply.path(), reply.line(), reply.side(), reply.key(), reply.body(),
                     reply.author(), reply.avatarUrl(), reply.createdAt(), reply.url(), c.inReplyTo(), reply.thread(),
-                    reply.resolved());
+                    reply.resolved(), reply.startLine(), reply.startKey());
         }
         if (c.path() == null || c.line() == null) {
             return toComment(postJson(base + "/notes", body), null, ref, null, null); // a plain comment, no thread
@@ -671,8 +684,73 @@ public class GitLabProvider extends HostProvider {
                 position.put("old_line", c.oldLine()); // unchanged context line: GitLab wants both
             }
         }
+        if (c.multiLine()) {
+            DiffFile file = snapshot.files().stream().filter(f -> f.path().equals(c.path())).findFirst().orElse(null);
+            ObjectNode range = position.putObject("line_range");
+            range.set("start", rangePoint(c.path(), file, c.startLine(), c.startSide()));
+            range.set("end", rangePoint(c.path(), file, c.line(), c.side()));
+        }
         JsonNode discussion = postJson(base + "/discussions", body);
         return notesOf(discussion, ref).get(0);
+    }
+
+    /**
+     * One end of a comment on several lines, as GitLab describes a diff line: line_code
+     * ({@code <sha1 of the path>_<old>_<new>}, with the positions GitLab's diff parser gives the line: for an added
+     * line the old position is where it stands in the old file, and the other way round), type (new, old, none for
+     * an unchanged line) and the line numbers. line/side: like {@link NewComment#line()}.
+     */
+    static ObjectNode rangePoint(String path, DiffFile file, int line, String side) {
+        boolean left = "LEFT".equals(side);
+        int oldPos = left ? line : 0, newPos = left ? 0 : line;
+        String type = left ? "old" : "new";
+        for (Hunk h : file == null ? List.<Hunk>of() : file.hunks()) {
+            int o = h.oldStart(), n = h.newStart();
+            for (DiffLine l : h.lines()) {
+                boolean hit = left ? (l.oldLine() != null && l.oldLine() == line && !"add".equals(l.type()))
+                        : (l.newLine() != null && l.newLine() == line && !"del".equals(l.type()));
+                if (hit) {
+                    oldPos = o;
+                    newPos = n;
+                    type = "ctx".equals(l.type()) ? null : left ? "old" : "new";
+                }
+                switch (l.type()) {
+                    case "add" -> n++;
+                    case "del" -> o++;
+                    default -> {
+                        o++;
+                        n++;
+                    }
+                }
+            }
+        }
+        ObjectNode point = new ObjectMapper().createObjectNode()
+                .put("line_code", sha1(path) + "_" + oldPos + "_" + newPos);
+        if (type != null) {
+            point.put("type", type);
+        }
+        if (type == null || "old".equals(type)) {
+            point.put("old_line", oldPos);
+        }
+        if (type == null || "new".equals(type)) {
+            point.put("new_line", newPos);
+        }
+        return point;
+    }
+
+    private static String sha1(String text) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-1")
+                    .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Override
+    public Optional<String> headSha(PrRef ref) {
+        JsonNode mr = getJson(mrPath(ref));
+        return Optional.ofNullable(mr.path("diff_refs").path("head_sha").asText(mr.path("sha").asText(null)));
     }
 
     // ---------------------------------------------------------------- approve & merge

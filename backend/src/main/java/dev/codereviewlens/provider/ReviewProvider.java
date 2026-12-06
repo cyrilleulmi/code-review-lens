@@ -10,6 +10,7 @@ import dev.codereviewlens.model.Model.User;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.IntConsumer;
 
 /**
  * A code host (GitHub, GitLab; later Bitbucket, Azure DevOps). Everything above this interface is
@@ -128,6 +129,23 @@ public interface ReviewProvider {
 
     /** Posts immediately (no pending review). The snapshot provides commit SHAs and old file paths. */
     Comment postComment(PrRef ref, Snapshot snapshot, NewComment comment);
+
+    /**
+     * Publishes drafts, in their order; posted is told the index of each one that is on the host now. Stops at the
+     * first failure (the exception says why). Default: one comment after the other; a host may bundle them (GitHub:
+     * one review), as long as it reports each one it posted.
+     */
+    default void publish(PrRef ref, Snapshot snapshot, List<NewComment> comments, IntConsumer posted) {
+        for (int i = 0; i < comments.size(); i++) {
+            postComment(ref, snapshot, comments.get(i));
+            posted.accept(i);
+        }
+    }
+
+    /** The head commit of the PR on the host now (cheap, for "is what I see still current?"); empty if unknown. */
+    default Optional<String> headSha(PrRef ref) {
+        return Optional.empty();
+    }
 
     /**
      * Resolves a thread of comments or opens it again ({@link Comment#thread()}, only where

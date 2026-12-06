@@ -1,6 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, TemplateRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Blame, Comment, Commit, DisplayLine, LineMark, Segment } from './api';
+import { Blame, Comment, Commit, DisplayLine, Draft, LineMark, Segment } from './api';
+import { CommentEditor, CommentSubmit } from './comment-editor';
+import { commentKey, commentRange, inlineComment, rangeKeys, rangeLabel } from './comment-range';
+import { DraftCard } from './draft-card';
+import { Markdown, isMarkdown } from './markdown';
+import { MarkdownDiff } from './markdown-diff';
 import { smellBadgeText, smellBadgeTitle, smellDetail, smellText, smellsByLine } from './test-smells';
 import { impactBadge } from './setup-impact';
 import { findingDetail, findingsByLine, lineChipText } from './case-checks';
@@ -14,9 +19,9 @@ import { Icon, SymbolBadge } from './icon';
 import { areaColor, areaLabel, areaOfSegment, langColor, langLabel } from './look';
 import { ReviewStore } from './review.store';
 import { PlaceBox, acceptLevel } from './accept-boxes';
-import { attr, locateCalls, markHtml } from './call-sites';
+import { HtmlMark, attr, locateCalls, markHtml } from './call-sites';
 import { locale, serverText, t } from './i18n';
-import { diffSides, pairLines } from './split-diff';
+import { diffSides, pairLines, wordDiff } from './split-diff';
 
 /**
  * Scrolls to the row of a new-file line inside a rendered code block and flashes it; false when the row is not shown
@@ -100,7 +105,7 @@ interface ViewRow {
 @Component({
   selector: 'app-code-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, NgTemplateOutlet, SymbolBadge],
+  imports: [CommentEditor, DraftCard, Icon, Markdown, MarkdownDiff, NgTemplateOutlet, SymbolBadge],
   templateUrl: './code-block.html',
   styleUrl: './code-block.scss',
   host: {
@@ -153,9 +158,11 @@ export class CodeBlock {
 
   /** Collapsed/expanded by the user; null = automatic (collapsed when done and "collapse done" is on). */
   private readonly userCollapsed = signal<boolean | null>(null);
+  /** The line a new comment is written on (its last line). */
   protected readonly editorKey = signal<string | null>(null);
+  /** Its first line when it covers several (Shift + click on the comment button of another line); null: one line. */
+  protected readonly editorStart = signal<string | null>(null);
   protected readonly replyTo = signal<number | null>(null);
-  protected readonly draft = signal('');
   protected readonly sending = signal(false);
   /** Resolved threads the user opened (root comment ids); they are folded to one line otherwise. */
   private readonly openThreads = signal<ReadonlySet<number>>(new Set());
@@ -213,6 +220,26 @@ export class CodeBlock {
   protected readonly flat = computed(() => flattenLines(this.segment().lines));
   /** Highlighted over all lines (hidden ones too), indexed like flat(). */
   protected readonly html = computed(() => highlightLines(this.flat().map((f) => f.line), this.segment().language));
+  /**
+   * What changed within a line, per line (index in flat()): the ranges of a removed line that are gone and those of
+   * the added line next to it that are new - for the pairs the side-by-side view puts into one row.
+   */
+  private readonly wordMarks = computed(() => {
+    const lines = this.flat().map((f) => f.line);
+    const marks = new Map<number, HtmlMark[]>();
+    const mark = (r: { start: number; end: number }): HtmlMark => ({ ...r, open: '<span class="wd">', reopen: '<span class="wd">', close: '</span>' });
+    for (const p of pairLines(lines)) {
+      if (p.left == null || p.right == null || p.left === p.right) {
+        continue;
+      }
+      const diff = wordDiff(lines[p.left].text ?? '', lines[p.right].text ?? '');
+      if (diff) {
+        marks.set(p.left, diff.old.map(mark));
+        marks.set(p.right, diff.new.map(mark));
+      }
+    }
+    return marks;
+  });
   /** The rows shown: f = index in flat(), unfolded = a line of an expanded gap. */
   protected readonly rows = computed(() => {
     const flat = this.flat();
@@ -322,7 +349,10 @@ export class CodeBlock {
     const flat = this.flat();
     const stepOf = this.stepOf();
     const placed = new Map<number, ReadonlySet<number>>();
-    const html = this.html().map((lineHtml, f) => {
+    const words = this.wordMarks();
+    const html = this.html().map((plain, f) => {
+      // the changed words first: their positions count the characters of the text, and a bubble adds its number
+      const lineHtml = words.has(f) ? markHtml(plain, words.get(f)!) : plain;
       const line = flat[f].line;
       const refs = line.refs ?? [];
       if (!refs.length || line.text == null || line.type === 'gap') {
@@ -567,6 +597,36 @@ export class CodeBlock {
     return (this.segment().testedBy ?? []).filter((id) => segs.has(id)).map((id) => ({ id, name: segs.get(id)!.symbol ?? id }));
   });
 
+  /** A block of a Markdown file: it can show the rendered file instead of its lines. */
+  protected readonly markdown = computed(() => isMarkdown(this.segment().path));
+  /** Rendered preview instead of the lines (per block, not stored). */
+  protected readonly mdPreview = signal(false);
+  /** The lines of the whole file for the preview; undefined while loading, null when not available. */
+  protected readonly mdLines = computed<DisplayLine[] | null | undefined>(() => {
+    if (!this.mdPreview()) return undefined;
+    const file = this.store.wholeFiles().get(this.segment().path);
+    if (file === undefined || file === 'loading') return undefined;
+    return file === null || !file.lines.some((l) => l.type !== 'del') ? null : file.lines;
+  });
+  /** The changed lines of this block: marked in the preview, which opens at them. */
+  protected readonly mdFocus = computed(() => {
+    const lines = this.segment().lines.filter((l) => l.type === 'add' || l.type === 'del');
+    return {
+      newLines: new Set(lines.map((l) => l.newLine).filter((n): n is number => n != null)),
+      oldLines: new Set(lines.map((l) => l.oldLine).filter((n): n is number => n != null)),
+    };
+  });
+
+  protected toggleMdPreview(event: Event): void {
+    event.stopPropagation();
+    const on = !this.mdPreview();
+    this.mdPreview.set(on);
+    if (on) {
+      this.store.ensureWholeFile(this.segment().path);
+      if (this.collapsed()) this.toggleCollapsed(event);
+    }
+  }
+
   constructor() {
     // blame of the file, once annotations are switched on
     effect(() => {
@@ -648,7 +708,7 @@ export class CodeBlock {
   protected openAnnotation(a: Annotation, event: Event): void {
     event.stopPropagation();
     if (a.no != null) {
-      this.store.setCommitFilter(this.store.commitFilter() === a.sha ? null : a.sha);
+      this.store.setCommitFilter(this.store.activeCommit()?.sha === a.sha ? null : a.sha);
     } else if (a.url) {
       window.open(a.url, '_blank', 'noopener');
     }
@@ -661,6 +721,44 @@ export class CodeBlock {
   }
 
   /** Inline review comments of this file, grouped into threads by line key. */
+  /** The lines the comment being written covers (marked in the gutter). */
+  protected readonly commentLines = computed(() => rangeKeys(this.lines(), this.editorStart(), this.editorKey()));
+
+  /** Drafts of new comments on this file, by the key of their (last) line. */
+  protected readonly lineDrafts = computed(() => {
+    const path = this.segment().path;
+    const byKey = new Map<string, Draft[]>();
+    for (const d of this.store.drafts()) {
+      const key = commentKey(d.comment);
+      if (d.comment.inReplyTo == null && d.comment.path === path && key) {
+        byKey.set(key, [...(byKey.get(key) ?? []), d]);
+      }
+    }
+    return byKey;
+  });
+
+  /** Drafts of replies, by the root comment they answer. */
+  protected readonly replyDrafts = computed(() => {
+    const byRoot = new Map<number, Draft[]>();
+    for (const d of this.store.drafts()) {
+      if (d.comment.inReplyTo != null) {
+        byRoot.set(d.comment.inReplyTo, [...(byRoot.get(d.comment.inReplyTo) ?? []), d]);
+      }
+    }
+    return byRoot;
+  });
+
+  protected readonly rangeLabel = rangeLabel;
+
+  /** The lines of a comment being written, as the editor names them. */
+  protected editorLabel(line: DisplayLine): string {
+    const start = this.editorStart() ? this.lines().find((l) => l.key === this.editorStart()) : null;
+    const no = (l: DisplayLine) => (l.type === 'del' ? '−' : '') + (l.type === 'del' ? l.oldLine : l.newLine ?? l.oldLine);
+    return start
+      ? t('Kommentar zu den Zeilen {from}–{to}', { from: no(start), to: no(line) })
+      : t('Kommentar zu Zeile {line} (Shift-Klick auf eine andere Zeile: mehrere Zeilen)', { line: no(line) });
+  }
+
   protected readonly threads = computed(() => {
     const path = this.segment().path;
     const all = this.store.comments().filter((c) => c.kind === 'review' && c.path === path);
@@ -775,9 +873,21 @@ export class CodeBlock {
     this.store.toggleEverywhere(this.store.linesOf(this.ownSlots()), `segment:${this.segment().id}`);
   }
 
-  protected openEditor(line: DisplayLine): void {
+  /**
+   * The comment button of a line: starts a comment there (again: closes it). With Shift while a comment is being
+   * written in this block, the comment covers all lines from where it started to this one.
+   */
+  protected openEditor(line: DisplayLine, event?: MouseEvent): void {
     this.replyTo.set(null);
-    this.draft.set('');
+    const anchor = this.editorStart() ?? this.editorKey();
+    if (event?.shiftKey && anchor && line.key && anchor !== line.key) {
+      getSelection()?.removeAllRanges();
+      const r = commentRange(this.lines(), anchor, line.key);
+      this.editorStart.set(r.start);
+      this.editorKey.set(r.end);
+      return;
+    }
+    this.editorStart.set(null);
     this.editorKey.set(this.editorKey() === line.key ? null : line.key);
   }
 
@@ -812,51 +922,41 @@ export class CodeBlock {
 
   protected openReply(thread: Thread): void {
     this.editorKey.set(null);
-    this.draft.set('');
+    this.editorStart.set(null);
     this.replyTo.set(this.replyTo() === thread.root.id ? null : thread.root.id);
   }
 
   protected cancel(): void {
     this.editorKey.set(null);
+    this.editorStart.set(null);
     this.replyTo.set(null);
   }
 
-  protected submit(line: DisplayLine | null): void {
-    const body = this.draft().trim();
-    if (!body || this.sending()) {
+  /** Keeps the comment as a draft, or publishes it at once (line: the line of a new comment, null for a reply). */
+  protected submit(line: DisplayLine | null, e: CommentSubmit): void {
+    if (this.sending()) {
       return;
     }
-    this.sending.set(true);
     const replyTo = this.replyTo();
-    const comment = replyTo != null
-      ? { body, inReplyTo: replyTo }
-      : {
-          body,
-          path: this.segment().path,
-          line: line!.type === 'del' ? line!.oldLine : line!.newLine,
-          side: line!.type === 'del' ? ('LEFT' as const) : ('RIGHT' as const),
-          oldLine: line!.oldLine,
-          newLine: line!.newLine,
-        };
-    this.store.postComment(comment, (ok) => {
+    let comment;
+    if (replyTo != null || !line) {
+      comment = { body: e.body, inReplyTo: replyTo };
+    } else {
+      const start = this.editorStart() ? this.lines().find((l) => l.key === this.editorStart()) ?? null : null;
+      comment = inlineComment(this.segment().path, e.body, line, start);
+    }
+    this.sending.set(true);
+    const done = (ok: boolean) => {
       this.sending.set(false);
       if (ok) {
         this.cancel();
       }
-    });
-  }
-
-  protected keydown(event: KeyboardEvent, line: DisplayLine | null): void {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      this.submit(line);
-    } else if (event.key === 'Escape') {
-      this.cancel();
+    };
+    if (e.now) {
+      this.store.postComment(comment, done);
+    } else {
+      this.store.addDraft(comment, done);
     }
-  }
-
-  protected input(event: Event): void {
-    this.draft.set((event.target as HTMLTextAreaElement).value);
   }
 
   protected time(iso: string): string {

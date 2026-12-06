@@ -14,8 +14,8 @@ hunks) and sorts them so you review what belongs together, in the order it runs:
    which components it tests and which code it reaches directly or indirectly.
 
 Every changed line can be **checked off** – one by one, as a block, a group, a flow or a whole category. The marks live
-**locally** in JSON files that agents can read and write too. Comments, resolved threads, approvals and merges go
-**straight** to GitHub or GitLab.
+**locally** in JSON files that agents can read and write too. Comments start as local drafts and go to GitHub or
+GitLab together when you publish them; resolved threads, approvals and merges go **straight** to the host.
 
 The analysis is deterministic and pattern-based: no AI, no code leaves your machine except to talk to your code host.
 
@@ -109,7 +109,8 @@ component, call by call.
 ### Code review: unified and split (side by side)
 
 Every code block shows the change in the unified (inline) view or **split**, side by side – old code on the left, new code on
-the right, changed lines next to each other. Check boxes, comments, hints and blame stay at their line. Blocks with only
+the right, a changed line next to its old version, with the words that changed within the line marked. Check boxes, comments,
+hints and blame stay at their line. Blocks with only
 new or only removed lines stay single-column. The choice is stored per browser.
 
 | Unified | Split |
@@ -118,8 +119,18 @@ new or only removed lines stay single-column. The choice is stored per browser.
 
 ### Comments, threads, approve and merge
 
-Click the speech bubble in the gutter of any line in the diff to write a comment; **Ctrl+Enter** sends it to GitHub or
-GitLab immediately. Existing comments and threads are shown at their line, you can reply right there.
+Click the speech bubble in the gutter of any line in the diff to write a comment; **Shift-click** the bubble of another
+line to comment on all lines in between. **Ctrl+Enter** keeps it as a **draft**, only visible in the tool; «Publish all»
+(overview or toolbar) sends all drafts together – on GitHub as one review, so the author gets one notification.
+**Ctrl+Shift+Enter** publishes a comment right away. Comments, the description and Markdown files are rendered as
+Markdown (with Mermaid diagrams). Existing comments and threads are shown at their line, you can reply right there.
+While a pull request is open, the tool checks the host every minute: new comments show up at once; when there are new
+commits, the reload button lights up and a warning banner at the top names the loaded and the latest state, with
+«Reload now».
+
+A changed **Markdown file** is shown rendered, with its changes in colour: new blocks green, changed ones with the changed
+words marked, removed ones as a marker. A click on a change shows its source diff. Code blocks of Markdown files elsewhere
+(categories, flows) have a «Preview» button that renders the whole file with the changes of that block outlined.
 
 ![Writing a comment](docs/img/comment.png)
 
@@ -171,11 +182,12 @@ The *Tests* category shows what the changed tests really check:
 
 ### More
 
-* **Commits:** filter every view to one commit, step through the commits with ← →; check marks then only apply to its lines.
+* **Commits:** filter every view to one commit – or to several at once (check box, Ctrl/Cmd + click, Shift + click) –, step
+  through the commits with ← →; check marks then only apply to their lines.
 * **Annotate with Git Blame:** date, author and PR commit per line, like in IntelliJ.
 * **Whole repository:** analyse every file of the default branch like a pull request in which every file is new.
 * **Marks survive new commits:** when a pull request moves on, unchanged lines keep their marks, new and changed lines are open.
-* **Dark and light theme** in the style of IntelliJ New UI, **German and English** UI.
+* **Dark and light theme** in the style of IntelliJ New UI, **English and German** UI (English by default).
 * **Agents:** the review state lives in plain JSON files in the data directory (`~/.code-review-lens`); agents can read
   the analysis and set marks (see [docs/04-persistenz-und-agenten.md](docs/04-persistenz-und-agenten.md)).
 
@@ -267,9 +279,10 @@ cd frontend && npm start              # UI on :4200, /api is proxied to :8080
 |---|---|
 | Open a PR/MR | Tool window «Pull/Merge Requests» (Alt+1), filter *All / Mine / Review*, or paste a URL + Enter |
 | Navigate | Tool window «Review» (Alt+2): tabs *Categories / Flows / Files / Commits* |
+| Search the tree | Search field in the «Review» window: like IntelliJ, only matching entries stay (with their path), matched in name, hint and code; Esc clears it |
 | Check off a line | Box in the gutter, one per place of the line: the first one applies to the place shown, a click on another accepts the line everywhere. **Shift-click** marks a range. Green = accepted here, blue = everywhere |
 | Check off a block / group / flow | «Block ok», ✓ button in the tree (on hover), «Mark the whole flow as ok»; next to them «Block ok everywhere» / «Flow ok everywhere» |
-| Comment | Speech bubble in the gutter (lines in the diff only), Ctrl+Enter sends it to GitHub/GitLab right away; on GitLab «Resolve thread» / «Unresolve thread» |
+| Comment | Speech bubble in the gutter (lines in the diff only), Shift-click for several lines; Ctrl+Enter keeps a draft, «Publish all» sends the drafts, Ctrl+Shift+Enter publishes at once; on GitLab «Resolve thread» / «Unresolve thread» |
 | Approve / merge (GitLab) | Overview of the merge request: «Approve», «Revoke approval», «Merge …» (squash, delete source branch) |
 | Follow a call | Coloured bubble around the call in the code (`② saveEvent`), a click jumps to the called block; «← called by …» in the block header |
 | Classes or methods | Switches above the diagram (*Classes \| Classes + methods \| Methods*) and the code (*Whole classes \| Classes \| Methods \| Line*) |
@@ -285,7 +298,7 @@ cd frontend && npm start              # UI on :4200, /api is proxied to :8080
 | Several places | «n places» in the block header (✓ = OK there, a click jumps there) |
 | Tests | Category *Tests*: specification, coverage, cases, test profile, case matrix, smells; in the code «Tested by …» / «Tests …» |
 | Whole repository | Folder button in the toolbar, «Analyse whole repository» on the overview, or a repository URL in the search field |
-| Commits | Review window → *Commits* or overview: a click shows only that commit's changes; ← → in the toolbar, × shows everything again |
+| Commits | Review window → *Commits* (newest on top, as in a git log) or overview: a click shows only that commit's changes, the check box (or Ctrl/Cmd + click, Shift + click) adds further commits; ← → in the toolbar, × shows everything again |
 | Blame | Toolbar button (lines icon): date, author and PR commit per line; a click filters to that commit |
 | Connections | Top of the «Pull/Merge Requests» list: «All» and one row per connection filter the list, a gear per connection opens its form (URL, token, SSO cookie; test, save), «Add connection» for another GitHub or GitLab host; also via the plug button in the toolbar |
 | Theme / language | Contrast button (dark/light) and *DE \| EN* switch in the toolbar, stored per browser |

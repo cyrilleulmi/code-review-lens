@@ -19,8 +19,8 @@ interface Row {
 }
 
 /**
- * The commits of the PR (oldest first). Clicking one shows only its changes in all views; the ✓ marks all
- * of its lines. Chips name what the order of the commits says about the tests (Commit-Bezug). Used in the review
+ * The commits of the PR (oldest first). Clicking one shows only its changes in all views; several can be shown
+ * together (checkbox, Ctrl/Cmd + click, Shift + click for a range). The ✓ marks all lines of a commit. Chips name what the order of the commits says about the tests (Commit-Bezug). Used in the review
  * tool window and on the overview.
  */
 @Component({
@@ -35,12 +35,16 @@ interface Row {
       <p class="note err">{{ t('Commits nicht verfügbar: {error}', { error: serverText(c.error) }) }}
         <a href="javascript:void 0" (click)="store.loadCommits()">{{ t('Erneut versuchen') }}</a></p>
     } @else {
-      <div class="list" role="listbox" [class.compact]="compact()">
+      <div class="list" role="listbox" aria-multiselectable="true" [class.compact]="compact()" [class.multi]="store.commitSelection().length > 1">
         <div class="row all" role="option" [class.selected]="!store.commitFilter()" (click)="store.setCommitFilter(null)"
              [title]="t('Alle Änderungen des Pull Requests zeigen')">
           <app-icon name="layers" [size]="14" class="ico" />
           <span class="title">{{ t('Alle Commits') }}</span>
-          <span class="meta">{{ c.commits.length }}</span>
+          @if (store.activeCommits().length > 1) {
+            <span class="meta">{{ t('{n} von {total} gewählt', { n: store.activeCommits().length, total: c.commits.length }) }}</span>
+          } @else {
+            <span class="meta">{{ c.commits.length }}</span>
+          }
         </div>
         @if (store.sinceReview().size) {
           @let sp = store.sinceReviewProgress();
@@ -63,8 +67,15 @@ interface Row {
         }
         @for (r of rows(); track r.commit.sha) {
           @let p = r.progress;
-          <div class="row" role="option" [class.selected]="store.commitFilter() === r.commit.sha" [class.empty]="r.lines === 0"
-               [class.done]="p.total > 0 && p.ok === p.total" (click)="pick(r)" [title]="tooltip(r)">
+          @let on = store.isCommitSelected(r.commit.sha);
+          <div class="row" role="option" [attr.aria-selected]="on" [class.selected]="on" [class.empty]="r.lines === 0"
+               [class.done]="p.total > 0 && p.ok === p.total" (click)="pick(r, $event)" [title]="tooltip(r)">
+            <button type="button" class="pick" role="checkbox" [attr.aria-checked]="on" [class.on]="on" [disabled]="r.lines === 0"
+                    (click)="toggle(r, $event)" [title]="on ? t('Aus der Auswahl nehmen') : t('Zur Auswahl hinzufügen: mehrere Commits zusammen zeigen')">
+              @if (on) {
+                <app-icon name="check" [size]="10" />
+              }
+            </button>
             <span class="no">{{ r.no }}</span>
             <span class="sha">{{ r.commit.sha.substring(0, 7) }}</span>
             @if (r.isNew) {
@@ -149,6 +160,15 @@ interface Row {
       background: var(--bg-hover); color: var(--fg-muted); font-size: 10.5px; font-weight: 600; flex: none;
     }
     .row.selected .no { background: var(--accent); color: var(--fg); }
+    /* checkbox of the multi-selection: shows on hover, and on every row once several commits are selected */
+    .pick {
+      display: inline-grid; place-items: center; width: 14px; height: 14px; padding: 0; flex: none; cursor: pointer;
+      border: 1px solid var(--border-strong); border-radius: 3px; background: none; color: var(--fg); opacity: 0;
+    }
+    .pick.on { background: var(--accent); border-color: var(--accent); }
+    .pick:disabled { cursor: default; }
+    .row:hover .pick:not(:disabled), .pick:focus-visible, .multi .pick, .pick.on { opacity: 1; }
+    .multi .pick:disabled { opacity: 0.35; }
     .sha { font-family: var(--font-code); font-size: 11.5px; color: var(--accent-fg); flex: none; }
     .body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
     .compact .body { flex-direction: row; gap: 8px; align-items: baseline; }
@@ -201,7 +221,7 @@ export class CommitList {
         chips: commitChips(findings, commit.sha),
         isNew: fresh.has(commit.sha),
       };
-    });
+    }).reverse(); // newest first, as in a git log; the numbers stay in the order of the commits
   });
 
   protected readonly since = SINCE_REVIEW;
@@ -219,13 +239,31 @@ export class CommitList {
     this.store.toggle(this.store.sinceReviewLines(), 'since-review');
   }
 
-  protected pick(r: Row): void {
+  /**
+   * Click: only this commit (again: all). Ctrl/Cmd + click adds it to the selection or takes it out, Shift + click
+   * selects the range from the commit picked last.
+   */
+  protected pick(r: Row, event?: MouseEvent): void {
     if (r.via && r.lines === 0) {
       this.store.setCommitFilter(r.via.sha);
       this.store.notify(t('Die Änderungen von {sha} stecken im Merge-Commit {merge}', { sha: r.commit.sha.substring(0, 7), merge: r.via.sha.substring(0, 7) }));
       return;
     }
-    this.store.setCommitFilter(this.store.commitFilter() === r.commit.sha ? null : r.commit.sha);
+    if (event?.shiftKey) {
+      // the browser would select the text between the two rows
+      getSelection()?.removeAllRanges();
+      this.store.selectCommitsTo(r.commit.sha);
+    } else if (event?.ctrlKey || event?.metaKey) {
+      this.store.toggleCommit(r.commit.sha);
+    } else {
+      this.store.setCommitFilter(this.store.activeCommit()?.sha === r.commit.sha ? null : r.commit.sha);
+    }
+  }
+
+  /** The checkbox of a row: in or out of the selection, the others stay. */
+  protected toggle(r: Row, event: Event): void {
+    event.stopPropagation();
+    this.store.toggleCommit(r.commit.sha);
   }
 
   protected mark(r: Row, event: Event): void {

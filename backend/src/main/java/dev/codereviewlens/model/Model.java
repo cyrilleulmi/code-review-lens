@@ -655,6 +655,8 @@ public final class Model {
      * affect (Wirkung von Setup und Testdaten, see SetupImpact), by path and line; empty for a whole repository, null in
      * analyses of older versions. types: the types named in the signatures of the segments, as far as analysed files
      * declare them, with their fields (see TypeInfo), by path and line; null in analyses of older versions.
+     * codeFindings: magic strings and numbers, leftover TODOs and debug output in the added lines of source code
+     * (Code-Befunde, see CodeFinding), by path and line; null in analyses of older versions.
      */
     @RegisterForReflection
     public record Analysis(int schemaVersion, String generatedAt, String headSha, String rulesHash,
@@ -664,7 +666,21 @@ public final class Model {
                            List<CodeCoverage> coverage, List<SpecFile> specs, List<CaseMatrix> caseMatrices,
                            List<ExistingTest> existingTests, RelatedTests relatedTests,
                            List<MockWarning> mockWarnings, List<FlowCoverage> flowCoverage,
-                           List<RuleCheck> ruleChecks, List<SetupImpact> setupImpacts, List<TypeInfo> types) {
+                           List<RuleCheck> ruleChecks, List<SetupImpact> setupImpacts, List<TypeInfo> types,
+                           List<CodeFinding> codeFindings) {
+        public Analysis(int schemaVersion, String generatedAt, String headSha, String rulesHash,
+                        List<Segment> segments, List<Category> categories, List<Flow> flows,
+                        List<TestInfo> tests, ArchitectureInfo architecture,
+                        List<Component> components, List<ComponentEdge> componentEdges,
+                        List<CodeCoverage> coverage, List<SpecFile> specs, List<CaseMatrix> caseMatrices,
+                        List<ExistingTest> existingTests, RelatedTests relatedTests,
+                        List<MockWarning> mockWarnings, List<FlowCoverage> flowCoverage,
+                        List<RuleCheck> ruleChecks, List<SetupImpact> setupImpacts, List<TypeInfo> types) {
+            this(schemaVersion, generatedAt, headSha, rulesHash, segments, categories, flows, tests, architecture, components,
+                    componentEdges, coverage, specs, caseMatrices, existingTests, relatedTests, mockWarnings, flowCoverage,
+                    ruleChecks, setupImpacts, types, null);
+        }
+
         public Analysis(int schemaVersion, String generatedAt, String headSha, String rulesHash,
                         List<Segment> segments, List<Category> categories, List<Flow> flows,
                         List<TestInfo> tests, ArchitectureInfo architecture,
@@ -675,8 +691,23 @@ public final class Model {
                         List<RuleCheck> ruleChecks, List<SetupImpact> setupImpacts) {
             this(schemaVersion, generatedAt, headSha, rulesHash, segments, categories, flows, tests, architecture, components,
                     componentEdges, coverage, specs, caseMatrices, existingTests, relatedTests, mockWarnings, flowCoverage,
-                    ruleChecks, setupImpacts, null);
+                    ruleChecks, setupImpacts, null, null);
         }
+    }
+
+    /**
+     * A code finding: something an added line of source code says about itself (Code-Befunde, pattern-based, rules
+     * section "codeChecks"; see analysis/CodeChecks). The fitness functions count them. kind: "magic-string" (a string
+     * literal that is compared, or written several times, instead of having a name) | "magic-number" (a number used in
+     * an expression) | "todo" (TODO, FIXME, XXX or HACK in a comment) | "debug-output" (console.log,
+     * System.out.println, printStackTrace, debugger …). segmentId / path / line (new file) / key ("N<line>"): where;
+     * code: that line, trimmed. value: the literal, the number, the marker or the call (shortened to 80 characters).
+     * count: how often the literal is written in the added lines (1 for all other kinds). reason: "compared" |
+     * "repeated" for a magic string, else null.
+     */
+    @RegisterForReflection
+    public record CodeFinding(String kind, String segmentId, String path, int line, String key, String code, String value,
+                              int count, String reason) {
     }
 
     /**
@@ -684,10 +715,20 @@ public final class Model {
      * found there (OpenAPI/Swagger) and the operations declared in them. operations null = read by an older version.
      * files: paths of all files (blobs) of the repository, to find existing tests of changed code; null = read by an
      * older version. truncated: the code host cut the listing (directories and files may be incomplete).
+     * contractsVersion: how the contracts were searched (CONTRACTS_VERSION; null = by file name only, an older
+     * version) - an older structure is read again.
      */
     @RegisterForReflection
     public record RepoStructure(List<String> directories, boolean truncated, List<String> contracts,
-                                List<ApiOperation> operations, List<String> files) {
+                                List<ApiOperation> operations, List<String> files, Integer contractsVersion) {
+        /** 2: contracts are also found by their content (api.yaml, api/players.yml), operations without operationId get the generated name. */
+        public static final int CONTRACTS_VERSION = 2;
+
+        public RepoStructure(List<String> directories, boolean truncated, List<String> contracts,
+                             List<ApiOperation> operations, List<String> files) {
+            this(directories, truncated, contracts, operations, files, CONTRACTS_VERSION);
+        }
+
         public RepoStructure(List<String> directories, boolean truncated) {
             this(directories, truncated, List.of(), List.of(), List.of());
         }
@@ -753,12 +794,13 @@ public final class Model {
      * kind: review (inline) | issue (general). side: RIGHT (new) | LEFT (old). thread: the host's id of the thread the
      * comment belongs to (GitLab: discussion id), null where the host has none. resolved: state of that thread, the
      * same on all its comments - null when it cannot be resolved (a plain comment, or a host without this), else
-     * whether it is resolved.
+     * whether it is resolved. startLine/startKey: first line of a comment on several lines (line/key is the last),
+     * null for a comment on one line.
      */
     @RegisterForReflection
     public record Comment(long id, String kind, String path, Integer line, String side, String key,
                           String body, String author, String avatarUrl, String createdAt, String url,
-                          Long inReplyTo, String thread, Boolean resolved) {
+                          Long inReplyTo, String thread, Boolean resolved, Integer startLine, String startKey) {
     }
 
     @RegisterForReflection
@@ -767,11 +809,53 @@ public final class Model {
 
     /**
      * line/side address the line like GitHub does (RIGHT = new file, LEFT = old file). oldLine/newLine are
-     * both set for unchanged context lines - GitLab needs both to anchor a comment there.
+     * both set for unchanged context lines - GitLab needs both to anchor a comment there. A comment on several
+     * lines: line/side/oldLine/newLine name the last line, startLine/startSide/startOldLine/startNewLine the first
+     * (all null for one line).
      */
     @RegisterForReflection
     public record NewComment(String path, Integer line, String side, String body, Long inReplyTo,
-                             Integer oldLine, Integer newLine) {
+                             Integer oldLine, Integer newLine,
+                             Integer startLine, String startSide, Integer startOldLine, Integer startNewLine) {
+
+        /** Does the comment cover several lines? */
+        @JsonIgnore
+        public boolean multiLine() {
+            return startLine != null && line != null && !(startLine.equals(line) && java.util.Objects.equals(startSide, side));
+        }
+
+        public NewComment withBody(String text) {
+            return new NewComment(path, line, side, text, inReplyTo, oldLine, newLine, startLine, startSide, startOldLine, startNewLine);
+        }
+    }
+
+    /**
+     * A comment not yet published (drafts.json): written in CodeReviewLens, visible only here, published on the code
+     * host together with the other drafts. id: local, never the host's. comment: as it will be posted.
+     */
+    @RegisterForReflection
+    public record Draft(String id, String createdAt, NewComment comment) {
+    }
+
+    /**
+     * What publishing the drafts did: published = how many are on the host now; drafts = those left (failed or
+     * not tried after a failure); comments = all comments of the PR afterwards; error = German text of the failure,
+     * null when all went through.
+     */
+    @RegisterForReflection
+    public record DraftText(String body) {
+    }
+
+    @RegisterForReflection
+    public record DraftsPublished(int published, List<Draft> drafts, List<Comment> comments, String error) {
+    }
+
+    /**
+     * Whether the opened PR is still current, read live: headSha = head on the host now (null when the host cannot
+     * say), comments = all comments now. The UI compares both with what it shows.
+     */
+    @RegisterForReflection
+    public record Freshness(String headSha, List<Comment> comments) {
     }
 
     // ---------------------------------------------------------------- approve & merge

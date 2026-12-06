@@ -25,9 +25,12 @@ reviews/<provider>/<owner>/<repo>/<number>/      provider: github | gitlab, or g
                        selected by name; only for `existingTests[]`; none for number 0
   related.json         which existing test files were selected and why (same as `analysis.json` → `relatedTests`)
   structure.json       cache: repository directories, file paths (`files`) and API contract `operations` at the head
+                       (`contractsVersion`: how the contracts were searched; an older file is read again)
   analysis.json        derived: segments, categories, flows (safe to delete; recomputed)
   review.json          THE ONLY REAL STATE: which changed lines are marked "ok" (per place)
   comments.json        cache of the last comment fetch (GitHub or GitLab)
+  drafts.json          comments written in CodeReviewLens and NOT yet published: [{id, createdAt, comment}], comment
+                       as for POST …/comments; absent when there are none. The UI re-reads it when the window gets the focus
   commits.json         derived: the PR's commits (oldest first) and `lines` path -> line key -> commit sha
                        (added line: commit that last wrote it; deleted line: commit that removed it), and
                        `findings[]` (Commit-Bezug der Tests, see below)
@@ -131,6 +134,14 @@ Only changed lines can be marked. Valid keys per segment: `analysis.json` → `s
    for the test, or through other helpers/constants/fields; other files need import evidence), rules section
    `setupImpact.supportPaths` for test-support files. An unchanged affected test silently changed its meaning: check
    that it still asserts what its name says.
+   `codeFindings[]` (Code-Befunde; null in older analyses, empty for number 0) = what the added lines of source
+   code (no tests, nothing generated) say about themselves: `kind` (magic-string = a string literal that is compared
+   or written several times instead of having a name | magic-number = a number used in an expression | todo = TODO,
+   FIXME, XXX or HACK in a comment | debug-output = console.log, System.out.println, printStackTrace, debugger …),
+   `segmentId`, `path`, `line` (new file), `key` (line key), `code` (the line), `value` (literal, number, marker or
+   call), `count` (how often the literal is written in the added lines), `reason` (magic-string: compared |
+   repeated). Pattern-based (rules section `codeChecks`): a count, not a verdict - worth a comment where a name
+   would say what is meant.
    `specs[]` (Spec-Diff) = per changed test file (`path`, `previousPath`, file `status`) the test names as an
    outline, old against new version: `entries[]` with `name`, `suites` (enclosing suites, outermost first; JUnit:
    test class and @Nested classes), `kind` (suite | test), `status` (added | removed | changed | renamed |
@@ -220,6 +231,8 @@ Leave `reload` as it is when you edit the file; to review only what is new, mark
   the code, does the fix need a test?
 * `GET  …/blame?path=<changed file>` – git blame at the PR head
 * `GET  …/status` – where the PR stands on the host (approvals, `mergeable`, `blocker`); 204 where not supported
+* `GET  …/freshness` – is the PR still what was loaded? `headSha` on the host now (null when unknown; compare with
+  `snapshot.json` → `pr.headSha`) and all `comments`
 * `PUT  …/approval` with `{"approved":true}` – approves the PR IMMEDIATELY (`false` revokes); GitLab only
 * `POST …/merge` with `{}` – merges the PR IMMEDIATELY and irreversibly; GitLab only. Never approve or merge unless
   the user asked for exactly that
@@ -227,5 +240,9 @@ Leave `reload` as it is when you edit the file; to review only what is new, mark
   again); `thread` and `resolved` are fields of each comment (`resolved` null: the thread cannot be resolved)
 * `GET  …/comments`, `POST …/comments` – comments; POST publishes IMMEDIATELY on GitHub/GitLab:
   inline `{"path":"src/a.ts","line":12,"side":"RIGHT","body":"…"}`, reply `{"inReplyTo":123,"body":"…"}`,
-  general `{"body":"…"}`. For unchanged context lines also send `oldLine` and `newLine` (GitLab needs both).
-  Only comment when the user asked you to.
+  general `{"body":"…"}`. For unchanged context lines also send `oldLine` and `newLine` (GitLab needs both). A comment
+  on several lines names its last line as above and its first as `startLine`, `startSide` (and `startOldLine`,
+  `startNewLine`); comments read back carry `startLine`/`startKey`. Only comment when the user asked you to.
+* `GET  …/drafts`, `POST …/drafts` (body as for POST …/comments), `PUT …/drafts/{id}` with `{"body":"…"}`,
+  `DELETE …/drafts/{id}` – drafts, only visible in CodeReviewLens; prefer a draft when you write a review comment, the
+  user publishes it. `POST …/drafts/publish` publishes ALL drafts on the host (only when the user asked for exactly that)

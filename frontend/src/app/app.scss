@@ -1,6 +1,7 @@
 :host {
   display: grid;
-  grid-template-rows: 40px minmax(0, 1fr) 24px;
+  /* toolbar, banner «new commits» (empty: no height), main, status bar */
+  grid-template-rows: 40px auto minmax(0, 1fr) 24px;
   grid-template-columns: minmax(0, 1fr);
   height: 100vh;
   overflow: hidden;
@@ -142,6 +143,60 @@ button.pr-title {
 
 .spacer {
   flex: 1;
+}
+
+/* a reload that would bring new commits */
+.tb-btn.fresh {
+  position: relative;
+  color: var(--fg);
+  background: var(--accent);
+
+  &:hover {
+    background: var(--accent-hover);
+    color: var(--fg);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--warn);
+  }
+}
+
+/* drafts to publish, comments that came in */
+.tb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+
+  &:hover {
+    background: var(--bg-hover);
+  }
+
+  &.draft {
+    border-color: var(--warn);
+  }
+
+  &:disabled {
+    cursor: default;
+    color: var(--fg-dim);
+  }
 }
 
 .tb-btn {
@@ -620,5 +675,64 @@ button.pr-title {
 
   app-icon {
     color: var(--ok);
+  }
+}
+
+/* ------------------------------------------------------------- banner: new commits on the host */
+
+.fresh-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: color-mix(in srgb, var(--warn) 24%, var(--bg-panel));
+  border-bottom: 2px solid var(--warn);
+  color: var(--fg);
+  font-size: 13px;
+
+  .warn-ico {
+    flex: none;
+    color: var(--warn);
+  }
+
+  .msg {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .reload {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 5px;
+    background: var(--warn);
+    color: var(--bg-editor);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      filter: brightness(1.08);
+    }
+  }
+
+  .dismiss {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--bg-hover);
+      color: var(--fg);
+    }
   }
 }

@@ -1,5 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { Comment, isFlowView, isTestsView, ownerLabel } from './api';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Comment, Draft, isFlowView, isTestsView, ownerLabel } from './api';
+import { CommentEditor, CommentSubmit } from './comment-editor';
+import { DraftCard } from './draft-card';
+import { Markdown } from './markdown';
 import { CommitList } from './commit-list';
 import { findingSummary, findingTotals } from './commit-findings';
 import { expectationTotals, expectationWarning } from './expectations';
@@ -16,7 +19,7 @@ import { ReviewStore } from './review.store';
 @Component({
   selector: 'app-overview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, CommitList, ReviewActions],
+  imports: [CommentEditor, CommitList, DraftCard, Icon, Markdown, ReviewActions],
   templateUrl: './overview.html',
   styleUrl: './overview.scss',
 })
@@ -27,8 +30,8 @@ export class Overview {
   /** the views across the pull request, as links */
   protected readonly insights = INSIGHTS;
   protected readonly serverText = serverText;
-  protected readonly draft = signal('');
   protected readonly sending = signal(false);
+  private readonly editor = viewChild(CommentEditor);
 
   protected readonly pr = computed(() => this.store.bundle()!.pr);
   /** Commit-Bezug der Tests: «⚠ 2 Commit-Hinweise · 4 Infos» next to the commits heading; null without findings. */
@@ -119,8 +122,26 @@ export class Overview {
     }
   }
 
-  protected input(event: Event): void {
-    this.draft.set((event.target as HTMLTextAreaElement).value);
+  /** Where a draft goes, for the list of drafts. */
+  protected draftPlace(d: Draft): string {
+    const c = d.comment;
+    if (c.inReplyTo != null) {
+      const root = this.store.comments().find((x) => x.id === c.inReplyTo);
+      return root?.path ? t('Antwort an {author} · {path}:{line}', { author: root.author, path: root.path, line: root.line ?? '' })
+        : t('Antwort an {author}', { author: root?.author ?? '?' });
+    }
+    if (c.path) {
+      return `${c.path}:${c.startLine != null && c.startLine !== c.line ? c.startLine + '–' : ''}${c.line ?? ''}`;
+    }
+    return t('Allgemeiner Kommentar');
+  }
+
+  /** Opens the file of an inline draft at its line. */
+  protected openDraft(d: Draft): void {
+    const path = d.comment.path ?? this.store.comments().find((x) => x.id === d.comment.inReplyTo)?.path;
+    if (path) {
+      this.store.select({ kind: 'file', path });
+    }
   }
 
   /** Resolves the thread a general comment starts, or opens it again. */
@@ -132,18 +153,20 @@ export class Overview {
     this.store.resolveThread(c.thread, !c.resolved, () => this.resolving.set(null));
   }
 
-  protected send(): void {
-    const body = this.draft().trim();
-    if (!body) {
-      return;
-    }
+  /** A general comment: kept as a draft, or published at once. */
+  protected send(e: CommentSubmit): void {
     this.sending.set(true);
-    this.store.postComment({ body }, (ok) => {
+    const done = (ok: boolean) => {
       this.sending.set(false);
       if (ok) {
-        this.draft.set('');
+        this.editor()?.clear();
       }
-    });
+    };
+    if (e.now) {
+      this.store.postComment({ body: e.body }, done);
+    } else {
+      this.store.addDraft({ body: e.body }, done);
+    }
   }
 
   protected time(iso: string): string {

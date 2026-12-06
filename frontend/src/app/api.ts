@@ -750,6 +750,27 @@ export interface FlowCoverage {
   edges: EdgeCoverage[];
 }
 
+/**
+ * Something an added line of source code says about itself (Model.CodeFinding, rules section "codeChecks"); the
+ * fitness functions count them.
+ */
+export interface CodeFinding {
+  kind: 'magic-string' | 'magic-number' | 'todo' | 'debug-output';
+  segmentId: string;
+  path: string;
+  /** line of the new file, and its line key ("N<line>") */
+  line: number;
+  key: string;
+  /** that line, trimmed */
+  code: string;
+  /** the literal, the number, the marker or the call */
+  value: string;
+  /** how often the literal is written in the added lines (1 for all other kinds) */
+  count: number;
+  /** magic string: 'compared' | 'repeated' */
+  reason: string | null;
+}
+
 export interface Analysis {
   schemaVersion: number;
   generatedAt: string;
@@ -782,6 +803,8 @@ export interface Analysis {
   setupImpacts?: SetupImpact[] | null;
   /** the types named in the signatures of the segments, with their fields; missing in older analyses */
   types?: TypeInfo[] | null;
+  /** magic strings and numbers, leftover TODOs, debug output in the added lines; missing in older analyses */
+  codeFindings?: CodeFinding[] | null;
 }
 
 /** setup: beforeEach & co., JUnit @BeforeEach/@AfterAll … · fixture: constant, field or suite variable with a value · helper: function, method, class of test code */
@@ -964,6 +987,30 @@ export interface Comment {
   thread?: string | null;
   /** state of the thread, the same on all its comments; null: it cannot be resolved (plain comment, or the host has no such thing) */
   resolved?: boolean | null;
+  /** first line of a comment on several lines (line/key: the last); null for one line */
+  startLine?: number | null;
+  startKey?: string | null;
+}
+
+/** A comment written here and not yet published (drafts.json). */
+export interface Draft {
+  id: string;
+  createdAt: string;
+  comment: NewComment;
+}
+
+/** What publishing the drafts did; error: German text, null when all went through. */
+export interface DraftsPublished {
+  published: number;
+  drafts: Draft[];
+  comments: Comment[];
+  error: string | null;
+}
+
+/** Head and comments of the PR on the host now (null head: the host cannot say). */
+export interface Freshness {
+  headSha: string | null;
+  comments: Comment[];
 }
 
 /** Where a PR stands on the code host, read live (Model.PrStatus). */
@@ -1006,6 +1053,11 @@ export interface NewComment {
   /** both set for context lines (GitLab needs both to anchor a comment) */
   oldLine?: number | null;
   newLine?: number | null;
+  /** a comment on several lines: its first line (line/side/oldLine/newLine name the last) */
+  startLine?: number | null;
+  startSide?: 'LEFT' | 'RIGHT' | null;
+  startOldLine?: number | null;
+  startNewLine?: number | null;
 }
 
 export interface LineMark {
@@ -1184,6 +1236,33 @@ export class Api {
 
   postComment(pr: PrKey, comment: NewComment): Observable<Comment> {
     return this.http.post<Comment>(`${base(pr)}/comments`, comment);
+  }
+
+  drafts(pr: PrKey): Observable<Draft[]> {
+    return this.http.get<Draft[]>(`${base(pr)}/drafts`);
+  }
+
+  /** Keeps a comment as a draft; answers with all drafts. */
+  addDraft(pr: PrKey, comment: NewComment): Observable<Draft[]> {
+    return this.http.post<Draft[]>(`${base(pr)}/drafts`, comment);
+  }
+
+  updateDraft(pr: PrKey, id: string, body: string): Observable<Draft[]> {
+    return this.http.put<Draft[]>(`${base(pr)}/drafts/${encodeURIComponent(id)}`, { body });
+  }
+
+  deleteDraft(pr: PrKey, id: string): Observable<Draft[]> {
+    return this.http.delete<Draft[]>(`${base(pr)}/drafts/${encodeURIComponent(id)}`);
+  }
+
+  /** Publishes all drafts on the code host. */
+  publishDrafts(pr: PrKey): Observable<DraftsPublished> {
+    return this.http.post<DraftsPublished>(`${base(pr)}/drafts/publish`, {});
+  }
+
+  /** Head and comments on the host now: is what is shown still current? */
+  freshness(pr: PrKey): Observable<Freshness> {
+    return this.http.get<Freshness>(`${base(pr)}/freshness`);
   }
 }
 

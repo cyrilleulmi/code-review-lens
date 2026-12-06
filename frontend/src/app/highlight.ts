@@ -88,6 +88,12 @@ export function highlightLines(lines: DisplayLine[], language: string): string[]
   return result;
 }
 
+/** A code block of a Markdown text, highlighted when its language is known (also by alias: ts, sh, yml …), else escaped. */
+export function highlightBlock(code: string, language: string | null | undefined): string {
+  const lang = language ? hljs.getLanguage(language) : null;
+  return lang ? highlight(code, language!) : escape(code);
+}
+
 function highlight(code: string, language: string): string {
   try {
     return hljs.highlight(code, { language, ignoreIllegals: true }).value;

@@ -36,11 +36,16 @@
   --warn: #e0a84b;
 
   --add-bg: rgba(84, 155, 96, 0.17);
+  /* changed words within an added / removed line */
+  --add-word: rgba(84, 155, 96, 0.42);
+  --del-word: rgba(212, 98, 98, 0.42);
   --add-bg-ok: rgba(84, 155, 96, 0.07);
   --add-fg: #6aab73;
   --del-bg: rgba(212, 98, 98, 0.16);
   --del-bg-ok: rgba(212, 98, 98, 0.06);
   --del-fg: #d46c6c;
+  /* found text: search in the review tree */
+  --search-hit: rgba(214, 170, 60, 0.38);
 
   /* Mock-Grenzen: what the tests really execute in a flow (step box, connections, legend) */
   --run-tested: var(--ok);
@@ -181,11 +186,14 @@
   --warn: #b26b00;
 
   --add-bg: rgba(41, 160, 72, 0.14);
+  --add-word: rgba(41, 160, 72, 0.36);
+  --del-word: rgba(224, 73, 73, 0.32);
   --add-bg-ok: rgba(41, 160, 72, 0.05);
   --add-fg: #208a3c;
   --del-bg: rgba(224, 73, 73, 0.12);
   --del-bg-ok: rgba(224, 73, 73, 0.05);
   --del-fg: #c7222d;
+  --search-hit: rgba(250, 205, 60, 0.5);
 
   --spec-changed: #2e63cf;
   --spec-renamed: #8a46b8;
@@ -484,6 +492,25 @@ kbd {
 }
 
 /* ------------------------------------------------------------- syntax colours (tokens --syn-*) */
+
+/*
+ * What changed within a line, against the line it stands next to (side by side) or replaces. Global like the bubbles
+ * below: the code is injected HTML, which the styles of the component do not reach.
+ */
+.t-add .src .wd,
+.t-del .src .wd {
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.t-add .src .wd {
+  background: var(--add-word);
+}
+
+.t-del .src .wd {
+  background: var(--del-word);
+}
 
 /* a call into other changed code, marked right where it is written (code blocks): click jumps to the called code */
 .src .call {

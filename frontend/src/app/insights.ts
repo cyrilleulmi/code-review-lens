@@ -6,7 +6,7 @@
  * All of it is computed from the analysis the backend delivers - deterministic, no AI, nothing is stored. The limits
  * of the fitness functions are FITNESS_LIMITS.
  */
-import { Commit, Component, ComponentEdge, ReviewBundle, Segment } from './api';
+import { CodeFinding, Commit, Component, ComponentEdge, ReviewBundle, Segment } from './api';
 import { serverText, t } from './i18n';
 import { AREA_IDS, areaOfSegment } from './look';
 
@@ -320,6 +320,12 @@ export function fileArea(segments: readonly Segment[], path: string, areas: Map<
   return [...counts].sort((x, y) => y[1] - x[1] || byRank(x[0], y[0]))[0]?.[0] ?? null;
 }
 
+/** A test file: all of its blocks are tests (category or layer). A file without blocks is none. */
+export function isTestFile(segments: readonly Segment[], path: string, areas: Map<string, string>): boolean {
+  const own = segments.filter((s) => s.path === path);
+  return own.length > 0 && own.every((s) => s.category === 'tests' || areaOfSegment(s, areas) === 'test');
+}
+
 // ------------------------------------------------------------------ flows × components
 
 export interface FlowMatrix {
@@ -375,6 +381,14 @@ export interface FitnessResult {
   details: string[];
   /** id of the view (INSIGHTS, or 'coverage') that shows more; null = none */
   more: string | null;
+  /** where each line of `details` is in the code (same index); missing or null = nowhere to jump to */
+  places?: (CodePlace | null)[];
+}
+
+/** A line of a block, to jump to. */
+export interface CodePlace {
+  segmentId: string;
+  line: number;
 }
 
 /** The limits of the fitness functions: up to `ok` it is fine, up to `warn` a hint, beyond that violated. */
@@ -383,12 +397,23 @@ export const FITNESS_LIMITS = {
   size: { ok: 400, warn: 1000 },
   /** changed lines of one file */
   fileSize: { ok: 300, warn: 600 },
+  /** changed lines of one test file: a test class grows with every case, its size alone says little */
+  testFileSize: { ok: 1500, warn: 3000 },
   /** share of the changed, testable functions a test reaches */
   tested: { ok: 0.8, warn: 0.5 },
   /** components one component calls */
   fanOut: { ok: 5, warn: 8 },
   /** steps of one data flow */
   flowLength: { ok: 10, warn: 15 },
+  /** magic strings / magic numbers / TODO, FIXME … / debug output in the added lines of source code */
+  magicStrings: { ok: 0, warn: 5 },
+  magicNumbers: { ok: 0, warn: 5 },
+  todos: { ok: 0, warn: 5 },
+  debugOutput: { ok: 0, warn: 3 },
+  /** lines of the longest changed function or method (tests left out) */
+  functionLength: { ok: 50, warn: 100 },
+  /** parameters of a changed function or method */
+  parameters: { ok: 5, warn: 8 },
   /** lines of detail listed per function */
   details: 6,
 };
@@ -417,13 +442,20 @@ export function fitness(b: Pick<ReviewBundle, 'files' | 'analysis'>): FitnessRes
     details: [], more: 'metrics',
   });
 
-  // largest file
-  const large = b.files.map((f) => ({ path: f.path, lines: f.additions + f.deletions })).filter((f) => f.lines > L.fileSize.ok).sort((x, y) => y.lines - x.lines);
-  const largest = Math.max(0, ...b.files.map((f) => f.additions + f.deletions));
+  // largest file: a test file is judged by its own, far higher limits
+  const areas = areaMap(a.components);
+  const sizes = b.files.map((f) => {
+    const test = isTestFile(a.segments, f.path, areas);
+    const lines = f.additions + f.deletions;
+    return { path: f.path, lines, test, status: byLimit(lines, test ? L.testFileSize : L.fileSize) };
+  });
+  const large = sizes.filter((f) => f.status !== 'ok').sort((x, y) => y.lines - x.lines);
+  const largest = Math.max(0, ...sizes.map((f) => f.lines));
   results.push({
-    id: 'file-size', label: 'Grösste Datei', tip: 'Geänderte Zeilen der grössten Datei. Eine sehr grosse Änderung an einer Datei ist schwer am Stück zu prüfen; generierte Dateien und Lockfiles dürfen gross sein',
-    status: byLimit(largest, L.fileSize), value: t('{n} Zeilen', { n: largest }), limit: upTo(L.fileSize),
-    details: listed(large.map((f) => t('{path}: {n} Zeilen', { path: f.path, n: f.lines }))), more: 'map',
+    id: 'file-size', label: 'Grösste Datei', tip: 'Geänderte Zeilen der grössten Datei. Eine sehr grosse Änderung an einer Datei ist schwer am Stück zu prüfen; generierte Dateien und Lockfiles dürfen gross sein. Testdateien wachsen mit jedem Fall und zählen erst ab sehr vielen Zeilen',
+    status: large.some((f) => f.status === 'fail') ? 'fail' : large.length ? 'warn' : 'ok',
+    value: t('{n} Zeilen', { n: largest }), limit: t('bis {ok} gut, bis {warn} Hinweis; Tests: bis {testOk} / {testWarn}', { ...L.fileSize, testOk: L.testFileSize.ok, testWarn: L.testFileSize.warn }),
+    details: listed(large.map((f) => t(f.test ? '{path}: {n} Zeilen (Test)' : '{path}: {n} Zeilen', { path: f.path, n: f.lines }))), more: 'map',
   });
 
   // direction of the layers
@@ -504,7 +536,75 @@ export function fitness(b: Pick<ReviewBundle, 'files' | 'analysis'>): FitnessRes
     details: listed(unmet.map((c) => serverText(c.label))), more: 'coverage',
   });
 
+  // what the added lines say about themselves (Code-Befunde of the backend)
+  const findings = a.codeFindings;
+  const where = (f: CodeFinding) => `${fileName(f.path)}:${f.line}`;
+  const counted = (c: { id: string; kind: CodeFinding['kind']; label: string; tip: string; limit: { ok: number; warn: number };
+    value: (n: number) => string; detail: (f: CodeFinding) => string }) => {
+    const found = (findings ?? []).filter((f) => f.kind === c.kind);
+    results.push({
+      id: c.id, label: c.label, tip: c.tip,
+      status: findings == null ? 'na' : byLimit(found.length, c.limit),
+      value: c.value(found.length), limit: t('keine; bis {warn} Hinweis', c.limit),
+      details: listed(found.map(c.detail)), places: found.slice(0, L.details).map((f) => ({ segmentId: f.segmentId, line: f.line })), more: null,
+    });
+  };
+  counted({
+    id: 'magic-strings', kind: 'magic-string', label: 'Keine Magic Strings',
+    tip: 'Zeichenketten, die im neuen Code verglichen werden (==, equals, case) oder mehrfach vorkommen, statt einen Namen zu haben. Eine Konstante oder ein Enum sagt, was gemeint ist, und ein Tippfehler fällt dem Compiler auf. Gezählt in hinzugefügten Zeilen, ohne Tests, Übersetzungen, Logging und Annotationen',
+    limit: L.magicStrings, value: (n) => n === 1 ? t('1 Magic String') : t('{n} Magic Strings', { n }),
+    detail: (f) => f.reason === 'repeated' ? t('{where}: «{value}» ({n}× geschrieben)', { where: where(f), value: f.value, n: f.count }) : t('{where}: «{value}» verglichen', { where: where(f), value: f.value }),
+  });
+  counted({
+    id: 'magic-numbers', kind: 'magic-number', label: 'Keine Magic Numbers',
+    tip: 'Zahlen, die im neuen Code in einem Ausdruck stehen (Vergleich, Rechnung, Argument), statt einen Namen zu haben. Eine Zahl, die nur eine Variable, ein Feld oder eine Eigenschaft belegt, hat ihren Namen schon; 0, 1, 2, −1, 10, 100 und 1000 zählen nicht',
+    limit: L.magicNumbers, value: (n) => n === 1 ? t('1 Magic Number') : t('{n} Magic Numbers', { n }),
+    detail: (f) => `${where(f)}: ${f.value}  ·  ${f.code}`,
+  });
+  counted({
+    id: 'todos', kind: 'todo', label: 'Keine offenen TODOs',
+    tip: 'TODO, FIXME, XXX oder HACK in einem neuen Kommentar: Arbeit, die der Pull Request ankündigt, aber nicht erledigt',
+    limit: L.todos, value: (n) => n === 1 ? t('1 offener Vermerk') : t('{n} offene Vermerke', { n }),
+    detail: (f) => `${where(f)}: ${f.code}`,
+  });
+  counted({
+    id: 'debug-output', kind: 'debug-output', label: 'Keine Debug-Ausgaben',
+    tip: 'Ausgaben, die zum Suchen eines Fehlers gedacht sind und im neuen Code stehen geblieben sind: console.log, System.out.println, printStackTrace, debugger',
+    limit: L.debugOutput, value: (n) => n === 1 ? t('1 Debug-Ausgabe') : t('{n} Debug-Ausgaben', { n }),
+    detail: (f) => `${where(f)}: ${f.code}`,
+  });
+
+  // long functions and long parameter lists, of the changed functions and methods outside of tests
+  const callables = a.segments.filter((s) => (s.symbolKind === 'method' || s.symbolKind === 'function') && s.category !== 'tests'
+    && areaOfSegment(s, areas) !== 'test');
+  const lengths = callables.filter((s) => s.startLine != null && s.endLine != null)
+    .map((s) => ({ s, n: s.endLine! - s.startLine! + 1 })).sort((x, y) => y.n - x.n);
+  const longOnes = lengths.filter((x) => x.n > L.functionLength.ok);
+  results.push({
+    id: 'function-length', label: 'Länge der Funktionen', tip: 'Zeilen der längsten geänderten Funktion oder Methode (ohne Tests). Eine lange Funktion tut meist mehreres zugleich und ist schwer am Stück zu prüfen',
+    status: lengths.length === 0 ? 'na' : byLimit(lengths[0].n, L.functionLength),
+    value: lengths.length ? t('längste Funktion: {n} Zeilen', { n: lengths[0].n }) : t('keine Funktionen geändert'), limit: upTo(L.functionLength),
+    details: listed(longOnes.map((x) => t('{name}: {n} Zeilen', { name: x.s.symbol ?? x.s.path, n: x.n }))),
+    places: longOnes.slice(0, L.details).map((x) => ({ segmentId: x.s.id, line: x.s.startLine! })), more: null,
+  });
+  // a record, a data class or a constructor lists the fields of its type: that is data, not a parameter list
+  const isType = (s: Segment) => /\b(record|class|interface|enum|struct)\b/.test(s.signature?.declaration ?? '')
+    || /(^|\.)([\w$]+)\.\2$/.test(s.symbol ?? '') || s.symbol === 'constructor' || /\.constructor$/.test(s.symbol ?? '');
+  const params = callables.filter((s) => s.signature != null && !isType(s)).map((s) => ({ s, n: s.signature!.params.length })).sort((x, y) => y.n - x.n);
+  const manyParams = params.filter((x) => x.n > L.parameters.ok);
+  results.push({
+    id: 'parameters', label: 'Parameter einer Funktion', tip: 'Parameter der geänderten Funktion oder Methode mit den meisten (ohne Tests). Viele Parameter sind leicht zu vertauschen und deuten auf ein fehlendes Objekt hin',
+    status: params.length === 0 ? 'na' : byLimit(params[0].n, L.parameters),
+    value: params.length ? t('höchstens {n} Parameter', { n: params[0].n }) : t('keine Funktionen geändert'), limit: upTo(L.parameters),
+    details: listed(manyParams.map((x) => t('{name}: {n} Parameter', { name: x.s.symbol ?? x.s.path, n: x.n }))),
+    places: manyParams.slice(0, L.details).map((x) => ({ segmentId: x.s.id, line: x.s.startLine ?? 1 })), more: null,
+  });
+
   return results;
+}
+
+function fileName(path: string): string {
+  return path.substring(path.lastIndexOf('/') + 1);
 }
 
 /** How many fitness functions are ok, warn and fail (those that do not apply are left out). */

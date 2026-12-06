@@ -52,6 +52,8 @@ export class App {
   protected readonly store = inject(ReviewStore);
   private readonly workspace = inject(Workspace);
   protected readonly tool = signal<ToolWindow>('prs');
+  /** The head on the host whose banner «new commits» was closed: it comes back with the next new commit. */
+  protected readonly dismissedHead = signal<string | null>(null);
   /** The stripe at the left edge is unfolded: the tabs show the titles of their pull requests. Kept per browser. */
   protected readonly stripeWide = signal(readFlag('scr.stripeWide'));
   /** The tabs of the open pull requests as the stripe shows them. */
@@ -148,11 +150,39 @@ export class App {
 
   protected readonly prLabel = prLabel;
   protected readonly t = t;
+
+  /** Several commits are shown together: their numbers in the pull request («2, 3, 5»). */
+  protected commitNumbers(): string {
+    const no = this.store.commitNo();
+    return this.store.activeCommits().map((c) => no.get(c.sha)).join(', ');
+  }
+
+  /** … and one line per commit for the tooltip. */
+  protected commitsTitle(): string {
+    const no = this.store.commitNo();
+    return this.store.activeCommits().map((c) => `${no.get(c.sha)}  ${c.sha.substring(0, 7)}  ${c.title}`).join('\n');
+  }
   protected readonly serverText = serverText;
   protected readonly lang = lang;
   protected readonly setLang = setLang;
   protected readonly theme = theme;
   protected readonly toggleTheme = toggleTheme;
+
+  /** Who wrote the new comments and where, for the tooltip of their chip. */
+  protected newCommentsTitle(): string {
+    const lines = this.store.unseenComments().map((c) =>
+      `${c.author}${c.path ? ` · ${c.path}:${c.line ?? ''}` : ''}: ${c.body.split('\n')[0].substring(0, 80)}`);
+    return [...lines, t('Klick: zeigen')].join('\n');
+  }
+
+  /** Shows the new comments: the file when they are all in one, else the overview (general comments, threads). */
+  protected showNewComments(): void {
+    const paths = new Set(this.store.unseenComments().map((c) => c.path));
+    const [path] = [...paths];
+    this.store.seenComments();
+    this.store.select(paths.size === 1 && path ? { kind: 'file', path } : { kind: 'overview' });
+  }
+
   private dragStart: { x: number; width: number } | null = null;
 
   private readonly injector = inject(Injector);
