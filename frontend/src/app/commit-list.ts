@@ -221,7 +221,7 @@ export class CommitList {
         chips: commitChips(findings, commit.sha),
         isNew: fresh.has(commit.sha),
       };
-    });
+    }).reverse(); // newest first, as in a git log; the numbers stay in the order of the commits
   });
 
   protected readonly since = SINCE_REVIEW;
