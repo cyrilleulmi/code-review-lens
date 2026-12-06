@@ -2,6 +2,7 @@ package dev.codereviewlens.api;
 
 import dev.codereviewlens.ConnectionService;
 import dev.codereviewlens.ReviewService;
+import dev.codereviewlens.model.Model;
 import dev.codereviewlens.model.Model.ApprovalRequest;
 import dev.codereviewlens.model.Model.CertificateProbe;
 import dev.codereviewlens.model.Model.InsecureRequest;
