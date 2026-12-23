@@ -225,6 +225,17 @@ export class Workspace {
     return next;
   }
 
+  /** Closes every tab but this one, and returns it. */
+  closeOtherTabs(pr: PrKey): OpenTab | null {
+    const keep = this.tabOf(pr);
+    this.setTabs(keep ? [keep] : []);
+    return keep;
+  }
+
+  closeAllTabs(): void {
+    this.setTabs([]);
+  }
+
   private setTabs(tabs: OpenTab[]): void {
     this.tabs.set(tabs);
     write(TABS_KEY, tabs);

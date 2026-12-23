@@ -1180,6 +1180,9 @@ export const EN: Record<string, string> = {
   'Leiste einklappen': 'Collapse the bar',
   'Leiste ausklappen: die Titel der offenen Pull/Merge Requests zeigen': 'Expand the bar: show the titles of the open pull/merge requests',
   'Mittlere Maustaste: Tab schliessen': 'Middle mouse button: close the tab',
+  'Rechte Maustaste: andere oder alle Tabs schliessen': 'Right mouse button: close the other tabs or all of them',
+  'Andere Tabs schliessen': 'Close other tabs',
+  'Alle Tabs schliessen': 'Close all tabs',
   'Offen als Tab': 'Open as a tab',
   // ------------------------------------------------------------------ Markdown files
   "Vorschau": "Preview",

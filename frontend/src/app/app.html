@@ -162,20 +162,20 @@
       <span class="sep" aria-hidden="true"></span>
     }
     <!-- a tab per open pull request: its colour, the initials of its repository and its number; unfolded, its title -->
-    <div class="tabs" role="tablist" [attr.aria-label]="t('Offene Pull/Merge Requests')">
+    <div class="tabs" #tabRow (scroll)="placeClose(tabRow.children)" role="tablist" [attr.aria-label]="t('Offene Pull/Merge Requests')">
       @for (tab of tabs(); track tab.key) {
-        <div class="tab" [class.current]="tab.current" [class.shown]="tab.current && tool() === 'review'" [style.--tab]="tab.css">
-          <button type="button" class="tab-btn" role="tab" [attr.aria-selected]="tab.current" (click)="tabClick(tab)" (mousedown)="tabMiddle($event)" (mouseup)="tabMiddle($event, tab)" [title]="tab.tip">
+        <div class="tab" [class.current]="tab.current" [class.shown]="tab.current && tool() === 'review'" [style.--tab]="tab.css" #tabEl
+             (mouseenter)="placeClose([tabEl])" (focusin)="placeClose([tabEl])" (mousedown)="tabMiddle($event)" (mouseup)="tabMiddle($event, tab)" (contextmenu)="openTabMenu($event, tab)">
+          <button type="button" class="tab-btn" role="tab" [attr.aria-selected]="tab.current" (click)="tabClick(tab)" [title]="tab.tip">
             <span class="sq"><b>{{ tab.initials }}</b><small>{{ tab.no }}</small></span>
             @if (stripeWide()) {
               <span class="text"><span class="t1">{{ tab.title }}</span><span class="t2">{{ tab.repo }} {{ tab.no }}</span></span>
             }
           </button>
-          @if (stripeWide()) {
-            <button type="button" class="tab-close" (click)="store.closeTab(tab)" [title]="t('Tab schliessen')" [attr.aria-label]="t('Tab schliessen')">
-              <app-icon name="close" [size]="12" />
-            </button>
-          }
+          <!-- folded it comes out to the right of the square, while the pointer or the focus is on the tab -->
+          <button type="button" class="tab-close" (click)="store.closeTab(tab)" [title]="t('Tab schliessen')" [attr.aria-label]="t('Tab schliessen') + ': ' + tab.repo + ' ' + tab.no">
+            <app-icon name="close" [size]="stripeWide() ? 13 : 10" />
+          </button>
         </div>
       }
     </div>
@@ -321,6 +321,10 @@
   @defer {
     <app-certificate-dialog [target]="target" (closed)="store.certificateFor.set(null)" />
   }
+}
+
+@if (tabMenu(); as m) {
+  <app-tab-menu [x]="m.x" [y]="m.y" [others]="tabs().length > 1" (chosen)="tabMenuChosen($event, m.tab)" (closed)="tabMenu.set(null)" />
 }
 
 @if (store.error(); as e) {

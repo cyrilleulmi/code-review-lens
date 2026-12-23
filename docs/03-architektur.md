@@ -100,6 +100,7 @@ Angular 22, standalone Komponenten, Signals, zoneless, `OnPush`.
 | `app.*` | IntelliJ-Shell: Main-Toolbar, Warnbanner bei neuen Commits auf dem Host, Tool-Window-Stripe, verschiebbares Tool-Fenster, Breadcrumbs, Statusleiste, Shortcuts Alt+1/Alt+2. |
 | `pr-list.ts` | Tool-Fenster «Pull Requests»: Suche, Filter, zuletzt geöffnet, angepinnte Repositories, eigene Pull Requests nach Repository; die Verbindungen eingeklappt am Fuss. |
 | `workspace.ts` | Was zwischen den Pull Requests bleibt (pro Browser): die Tabs der offenen Pull Requests mit ihren Farben, zuletzt geöffnete, angepinnte Repositories samt ihren offenen Pull Requests; Regeln fürs Gruppieren, Filtern und «vor …». |
+| `tab-menu.ts` | Kontextmenü eines Tabs am linken Rand: Tab, andere oder alle Tabs schliessen. |
 | `pr-item.ts` | Ein Pull Request als Listeneintrag (Liste, Startseite, Schnellwechsel). |
 | `start-page.ts` | Startseite ohne offenen Pull Request: weiter reviewen, wartet auf Review, angepinnte Repositories. |
 | `quick-open.ts` | Schnellwechsel (Strg+K) zu einem anderen Pull Request. |
