@@ -20,6 +20,7 @@ import { QuickOpen } from './quick-open';
 import { StartPage } from './start-page';
 import { ReviewStore, Slot } from './review.store';
 import { ReviewTree } from './review-tree';
+import { TabMenu, TabMenuAction } from './tab-menu';
 import { Workspace, prKeyOf, repoInitials, repoLabel, tabColor } from './workspace';
 
 type ToolWindow = 'prs' | 'review' | null;
@@ -43,7 +44,7 @@ interface EditorContent {
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    Icon, PrList, ReviewTree, Overview, GroupView, FlowView, InsightView, CoverageOverview, RuleCheckOverview, AccountCookie, CertificateDialog, QuickOpen, StartPage,
+    Icon, PrList, ReviewTree, Overview, GroupView, FlowView, InsightView, CoverageOverview, RuleCheckOverview, AccountCookie, CertificateDialog, QuickOpen, StartPage, TabMenu,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -65,10 +66,12 @@ export class App {
         provider: tab.provider, owner: tab.owner, repo: tab.repo, number: tab.number, title: tab.title,
         key: prKeyOf(tab), current: !!open && prKeyOf(open) === prKeyOf(tab), css: tabColor(tab.color),
         initials: repoInitials(tab.repo), no,
-        tip: `${tab.title}\n${repoLabel(tab)} ${tab.number === 0 ? t('ganzes Repository') : no}\n${t('Mittlere Maustaste: Tab schliessen')}`,
+        tip: `${tab.title}\n${repoLabel(tab)} ${tab.number === 0 ? t('ganzes Repository') : no}\n${t('Mittlere Maustaste: Tab schliessen')}\n${t('Rechte Maustaste: andere oder alle Tabs schliessen')}`,
       };
     });
   });
+  /** The menu of a tab (right mouse button) and where it opens. */
+  protected readonly tabMenu = signal<{ tab: StripeTab; x: number; y: number } | null>(null);
   /** The colour of the pull request that is shown (its tab, its entry in the lists, the toolbar). */
   protected readonly currentColor = computed(() => {
     const open = this.store.prKey();
@@ -283,6 +286,23 @@ export class App {
       if (tab) {
         this.store.closeTab(tab);
       }
+    }
+  }
+
+  protected openTabMenu(event: MouseEvent, tab: StripeTab): void {
+    event.preventDefault();
+    this.tabMenu.set({ tab, x: event.clientX, y: event.clientY });
+  }
+
+  protected tabMenuChosen(action: TabMenuAction, tab: PrKey): void {
+    this.tabMenu.set(null);
+    switch (action) {
+      case 'close':
+        return this.store.closeTab(tab);
+      case 'others':
+        return this.store.closeOtherTabs(tab);
+      case 'all':
+        return this.store.closeAllTabs();
     }
   }
 

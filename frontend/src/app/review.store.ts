@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import {
   CertificateTarget,
   TlsSettings,
@@ -125,6 +125,8 @@ export class ReviewStore {
   private pendingHistory: HistoryMode = 'push';
   /** Where each open pull request was left (its address), by prLabel: its tab comes back to that view. */
   private readonly leftAt = new Map<string, string>();
+  /** The pull request being loaded, until it is shown: closing its tab gives it up, so it does not open again. */
+  private loadingPr: { pr: PrKey; request: Subscription } | null = null;
   private prsLoadedAt = 0;
 
   readonly me = signal<Me | null>(null);
@@ -612,13 +614,25 @@ export class ReviewStore {
     this.pendingCommit = commit;
     this.loading.set(t('Lade {pr} …', { pr: prLabel(pr) }));
     this.error.set(null);
-    this.api.bundle(pr).subscribe({
-      next: (b) => this.applyBundle(b, selection),
+    this.load(pr, this.api.bundle(pr), (b) => this.applyBundle(b, selection));
+  }
+
+  /** Loads a pull request and shows it; whatever was still loading is given up. */
+  private load(pr: PrKey, bundle: Observable<ReviewBundle>, show: (b: ReviewBundle) => void): void {
+    this.loadingPr?.request.unsubscribe();
+    const current = { pr, request: new Subscription() };
+    this.loadingPr = current;
+    current.request.add(bundle.subscribe({
+      next: (b) => {
+        this.loadingPr = null;
+        show(b);
+      },
       error: (e) => {
+        this.loadingPr = null;
         this.loading.set(null);
         this.error.set(errorMessage(e));
       },
-    });
+    }));
   }
 
   /** Analyses the whole repository of the open PR (its default branch) like a pull request. */
@@ -645,15 +659,9 @@ export class ReviewStore {
     }
     this.loading.set(t('Lade {noun} neu von {host} …', { noun: this.provider().noun, host: this.provider().label }));
     const previousHead = this.bundle()?.pr.headSha;
-    this.api.reload(key).subscribe({
-      next: (b) => {
-        this.applyBundle(b, this.selection());
-        this.notify(reloadMessage(previousHead, b.pr.headSha, b.state.reload));
-      },
-      error: (e) => {
-        this.loading.set(null);
-        this.error.set(errorMessage(e));
-      },
+    this.load(key, this.api.reload(key), (b) => {
+      this.applyBundle(b, this.selection());
+      this.notify(reloadMessage(previousHead, b.pr.headSha, b.state.reload));
     });
   }
 
@@ -663,15 +671,9 @@ export class ReviewStore {
       return;
     }
     this.loading.set(t('Analysiere …'));
-    this.api.reanalyse(key).subscribe({
-      next: (b) => {
-        this.applyBundle(b, this.selection());
-        this.notify(t('Analyse neu berechnet'));
-      },
-      error: (e) => {
-        this.loading.set(null);
-        this.error.set(errorMessage(e));
-      },
+    this.load(key, this.api.reanalyse(key), (b) => {
+      this.applyBundle(b, this.selection());
+      this.notify(t('Analyse neu berechnet'));
     });
   }
 
@@ -683,7 +685,7 @@ export class ReviewStore {
 
   /** Closes the tab of a pull request. Was it the one shown, the tab beside it is shown, without one the start page. */
   closeTab(pr: PrKey): void {
-    const shown = this.prKey();
+    const shown = this.shownPr();
     const next: OpenTab | null = this.workspace.closeTab(pr);
     this.leftAt.delete(prLabel(pr));
     if (shown && prLabel(shown) === prLabel(pr)) {
@@ -695,6 +697,31 @@ export class ReviewStore {
     }
   }
 
+  /** Closes every tab but this one. Was one of the others shown, this one is shown; the start page stays. */
+  closeOtherTabs(pr: PrKey): void {
+    const shown = this.shownPr();
+    const keep = this.workspace.closeOtherTabs(pr);
+    [...this.leftAt.keys()].filter((key) => key !== prLabel(pr)).forEach((key) => this.leftAt.delete(key));
+    if (keep && shown && prLabel(shown) !== prLabel(pr)) {
+      this.activate(keep);
+    }
+  }
+
+  /** Closes every tab and goes to the start page. */
+  closeAllTabs(): void {
+    const shown = this.shownPr();
+    this.workspace.closeAllTabs();
+    this.leftAt.clear();
+    if (shown) {
+      this.close();
+    }
+  }
+
+  /** The pull request on its way to the screen, else the one shown. */
+  private shownPr(): PrKey | null {
+    return this.loadingPr?.pr ?? this.prKey();
+  }
+
   /**
    * To the start page; the tabs stay, none of them is shown. A new entry of the browser history: back returns to
    * the pull request.
@@ -703,6 +730,9 @@ export class ReviewStore {
     if (history !== 'none' && location.hash) {
       window.history.pushState(null, '', location.pathname);
     }
+    this.loadingPr?.request.unsubscribe();
+    this.loadingPr = null;
+    this.loading.set(null);
     this.quickOpen.set(false);
     this.resetCommits();
     this.flowPages.set(new Map());

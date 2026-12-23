@@ -372,6 +372,7 @@ button.pr-title {
 
   /* a tab: tinted in its colour, filled while its pull request is the one shown */
   .tab {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
@@ -418,6 +419,34 @@ button.pr-title {
     &.current .t1 {
       font-weight: 600;
     }
+  }
+
+  /* folded: on the corner of the square, only while the tab is pointed at or has the focus */
+  &:not(.wide) .tab-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+    background: var(--bg-panel);
+    color: var(--fg);
+    opacity: 0;
+    pointer-events: none;
+
+    &:hover {
+      border-color: var(--error-border);
+      background: var(--error-bg);
+    }
+  }
+
+  .tab:hover .tab-close,
+  .tab:focus-within .tab-close,
+  .tab.menu-open .tab-close {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .tab-close {
