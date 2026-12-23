@@ -6,6 +6,8 @@ Docker-Images: `culmi/code-review-lens:<version>` und `:latest` (= letztes Relea
 
 ## [Unreleased]
 
+## [1.2.0] – 2026-12-23
+
 ### Geändert
 - **Offene Pull Requests einfacher schliessen:** In der Leiste links lässt sich ein Tab jetzt auch eingeklappt mit einem Klick schliessen – das × erscheint rechts neben dem Quadrat, sobald die Maus darauf ist. Ein Rechtsklick auf einen Tab bietet «Tab schliessen», «Andere Tabs schliessen» und «Alle Tabs schliessen». Der Pull Request auf GitHub bzw. GitLab bleibt dabei unverändert offen.
 
@@ -239,7 +241,8 @@ Erste stabile Version, unter neuem Namen. Funktional entspricht sie 0.11.0.
 ### Neu
 - Erste Version: offene GitHub-PRs (eigene und Review-Anfragen), Zerlegung in Segmente, Quick wins per Regeln (ohne KI), Datenflüsse in Aufrufreihenfolge mit Diagramm, zeilenweises «ok» lokal in JSON-Dateien für Agenten, Inline-Kommentare werden sofort veröffentlicht, IntelliJ-artiges UI.
 
-[Unreleased]: https://github.com/cyrilleulmi/code-review-lens/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/cyrilleulmi/code-review-lens/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/cyrilleulmi/code-review-lens/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/cyrilleulmi/code-review-lens/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/cyrilleulmi/code-review-lens/compare/v0.11.0...v1.0.0
 [0.11.0]: https://github.com/cyrilleulmi/code-review-lens/compare/v0.10.1...v0.11.0
