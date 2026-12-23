@@ -420,21 +420,21 @@ button.pr-title {
     }
   }
 
-  /* folded: beside the square, never on it (a click on the tab must not close it), as high as the square and without
-     a gap to it. It is part of its tab, so it stays while the pointer is on it, and it goes a moment later than the
+  /* folded: beside the square, never on it (a click on the tab must not close it), half as high as the square, level
+     with its top and without a gap to it. It is part of its tab, so it stays while the pointer is on it, and it goes a moment later than the
      pointer - unless that is on another tab. Its place: placeClose() */
   &:not(.wide) .tab-close {
     position: fixed;
     z-index: 5;
     top: var(--close-top);
     left: var(--close-left);
-    width: 32px;
-    height: 32px;
+    width: 16px;
+    height: 16px;
     margin: 0;
     border: 1px solid var(--border-strong);
-    border-radius: 6px;
+    border-radius: 4px;
     background: var(--bg-panel);
-    box-shadow: 0 4px 12px var(--shadow-color);
+    box-shadow: 0 2px 6px var(--shadow-color);
     color: var(--fg);
     visibility: hidden;
     transition: visibility 0s 0.6s;
