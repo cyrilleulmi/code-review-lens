@@ -289,6 +289,18 @@ export class App {
     }
   }
 
+  /**
+   * Puts the close buttons of the folded stripe right beside their tabs. They lie over the window next to the stripe,
+   * and the row of tabs scrolls and would cut them off: so they are fixed, at the place their tab has just now.
+   */
+  protected placeClose(tabs: ArrayLike<Element>): void {
+    for (const tab of Array.from(tabs) as HTMLElement[]) {
+      const { top, right } = tab.getBoundingClientRect();
+      tab.style.setProperty('--close-top', `${top}px`);
+      tab.style.setProperty('--close-left', `${right}px`);
+    }
+  }
+
   protected openTabMenu(event: MouseEvent, tab: StripeTab): void {
     event.preventDefault();
     this.tabMenu.set({ tab, x: event.clientX, y: event.clientY });

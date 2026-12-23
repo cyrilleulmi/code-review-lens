@@ -7,7 +7,7 @@ Docker-Images: `culmi/code-review-lens:<version>` und `:latest` (= letztes Relea
 ## [Unreleased]
 
 ### Geändert
-- **Offene Pull Requests einfacher schliessen:** In der Leiste links lässt sich ein Tab jetzt auch eingeklappt mit einem Klick schliessen – das × erscheint auf der Ecke des Quadrats, sobald die Maus darauf ist. Ein Rechtsklick auf einen Tab bietet «Tab schliessen», «Andere Tabs schliessen» und «Alle Tabs schliessen». Der Pull Request auf GitHub bzw. GitLab bleibt dabei unverändert offen.
+- **Offene Pull Requests einfacher schliessen:** In der Leiste links lässt sich ein Tab jetzt auch eingeklappt mit einem Klick schliessen – das × erscheint rechts neben dem Quadrat, sobald die Maus darauf ist. Ein Rechtsklick auf einen Tab bietet «Tab schliessen», «Andere Tabs schliessen» und «Alle Tabs schliessen». Der Pull Request auf GitHub bzw. GitLab bleibt dabei unverändert offen.
 
 ### Behoben
 - Ein Tab, den man schliesst, während sein Pull Request noch lädt, geht nach dem Laden nicht wieder auf.

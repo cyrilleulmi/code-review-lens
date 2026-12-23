@@ -372,7 +372,6 @@ button.pr-title {
 
   /* a tab: tinted in its colour, filled while its pull request is the one shown */
   .tab {
-    position: relative;
     display: flex;
     flex: none;
     align-items: center;
@@ -421,20 +420,24 @@ button.pr-title {
     }
   }
 
-  /* folded: on the corner of the square, only while the tab is pointed at or has the focus */
+  /* folded: beside the square, never on it (a click on the tab must not close it), as high as the square and without
+     a gap to it. It is part of its tab, so it stays while the pointer is on it, and it goes a moment later than the
+     pointer - unless that is on another tab. Its place: placeClose() */
   &:not(.wide) .tab-close {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 15px;
-    height: 15px;
+    position: fixed;
+    z-index: 5;
+    top: var(--close-top);
+    left: var(--close-left);
+    width: 32px;
+    height: 32px;
     margin: 0;
     border: 1px solid var(--border-strong);
-    border-radius: 50%;
+    border-radius: 6px;
     background: var(--bg-panel);
+    box-shadow: 0 4px 12px var(--shadow-color);
     color: var(--fg);
-    opacity: 0;
-    pointer-events: none;
+    visibility: hidden;
+    transition: visibility 0s 0.6s;
 
     &:hover {
       border-color: var(--error-border);
@@ -442,19 +445,22 @@ button.pr-title {
     }
   }
 
-  .tab:hover .tab-close,
-  .tab:focus-within .tab-close,
-  .tab.menu-open .tab-close {
-    opacity: 1;
-    pointer-events: auto;
+  &:not(.wide) .tabs:has(.tab:hover) .tab-close {
+    transition: none;
+  }
+
+  &:not(.wide) .tab:hover .tab-close,
+  &:not(.wide) .tab:has(:focus-visible) .tab-close {
+    visibility: visible;
+    transition: none;
   }
 
   .tab-close {
     display: grid;
     flex: none;
     place-items: center;
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     margin-right: 3px;
     padding: 0;
     border: 0;

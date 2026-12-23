@@ -162,19 +162,19 @@
       <span class="sep" aria-hidden="true"></span>
     }
     <!-- a tab per open pull request: its colour, the initials of its repository and its number; unfolded, its title -->
-    <div class="tabs" role="tablist" [attr.aria-label]="t('Offene Pull/Merge Requests')">
+    <div class="tabs" #tabRow (scroll)="placeClose(tabRow.children)" role="tablist" [attr.aria-label]="t('Offene Pull/Merge Requests')">
       @for (tab of tabs(); track tab.key) {
-        <div class="tab" [class.current]="tab.current" [class.shown]="tab.current && tool() === 'review'" [class.menu-open]="tabMenu()?.tab?.key === tab.key" [style.--tab]="tab.css"
-             (mousedown)="tabMiddle($event)" (mouseup)="tabMiddle($event, tab)" (contextmenu)="openTabMenu($event, tab)">
+        <div class="tab" [class.current]="tab.current" [class.shown]="tab.current && tool() === 'review'" [style.--tab]="tab.css" #tabEl
+             (mouseenter)="placeClose([tabEl])" (focusin)="placeClose([tabEl])" (mousedown)="tabMiddle($event)" (mouseup)="tabMiddle($event, tab)" (contextmenu)="openTabMenu($event, tab)">
           <button type="button" class="tab-btn" role="tab" [attr.aria-selected]="tab.current" (click)="tabClick(tab)" [title]="tab.tip">
             <span class="sq"><b>{{ tab.initials }}</b><small>{{ tab.no }}</small></span>
             @if (stripeWide()) {
               <span class="text"><span class="t1">{{ tab.title }}</span><span class="t2">{{ tab.repo }} {{ tab.no }}</span></span>
             }
           </button>
-          <!-- folded it sits on the corner of the square, while the pointer or the focus is on the tab -->
+          <!-- folded it comes out to the right of the square, while the pointer or the focus is on the tab -->
           <button type="button" class="tab-close" (click)="store.closeTab(tab)" [title]="t('Tab schliessen')" [attr.aria-label]="t('Tab schliessen') + ': ' + tab.repo + ' ' + tab.no">
-            <app-icon name="close" [size]="stripeWide() ? 12 : 9" />
+            <app-icon name="close" [size]="stripeWide() ? 13 : 15" />
           </button>
         </div>
       }
