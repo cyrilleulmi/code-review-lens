@@ -37,7 +37,7 @@
     {
       "id": "tests", "category": "tests", "group": "Tests",
       "reason": "Test-Datei", "symbols": true,
-      "paths": ["**/*.spec.*", "**/*.test.*", "**/*_test.go", "**/*_test.py", "**/test_*.py", "**/__tests__/**", "**/test/**", "**/tests/**", "**/e2e/**", "**/*Test.java", "**/*IT.java"]
+      "paths": ["**/*.spec.*", "**/*.test.*", "**/*_test.go", "**/*_test.py", "**/test_*.py", "**/__tests__/**", "**/test/**", "**/tests/**", "**/e2e/**", "**/itest/**", "**/src/*test/java/**", "**/src/*test/kotlin/**", "**/src/*test/resources/**", "**/src/*Test/java/**", "**/src/*Test/kotlin/**", "**/src/*Test/resources/**", "**/src/it/java/**", "**/src/it/kotlin/**", "**/src/it/resources/**", "**/src/testFixtures/**", "**/*Test.java", "**/*Tests.java", "**/*IT.java", "**/*Test.kt", "**/*Tests.kt", "**/*IT.kt"]
     },
     {
       "id": "styles", "category": "styles", "group": "Styles & Assets",
@@ -459,7 +459,7 @@
     ],
     "levels": [
       {"level": "e2e", "paths": ["**/e2e/**", "**/cypress/**", "**/playwright/**", "**/*.e2e-spec.*", "**/*.e2e.*", "**/*.cy.*"], "code": ["\\bcy\\.(visit|request)\\s*\\(", "['\\\"]@playwright/test['\\\"]", "\\bpage\\.goto\\s*\\(", "\\bbrowser\\.(url|get)\\s*\\(", "\\bSelenide\\b", "\\bWebDriver\\b"]},
-      {"level": "integration", "paths": ["**/*IT.java", "**/*IT.kt", "**/*IntegrationTest.*", "**/integration/**", "**/*.int-spec.*", "**/*.integration.*"], "code": ["@(QuarkusTest|QuarkusIntegrationTest|SpringBootTest|DataJpaTest|DataJdbcTest|DataMongoTest|DataR2dbcTest|JdbcTest|JooqTest|WebMvcTest|WebFluxTest|RestClientTest|AutoConfigureMockMvc|Testcontainers|Container|MicronautTest)\\b", "\\b(PostgreSQL|MySQL|MariaDB|MongoDB|Kafka|Generic|Oracle|MSSQLServer|Redis|Neo4j|RabbitMQ|LocalStack|Elasticsearch)Container\\b", "\\bRestAssured\\b", "\\bgiven\\s*\\(\\s*\\)\\s*\\.", "\\b(MockMvc|WebTestClient|TestRestTemplate)\\b", "['\\\"]supertest['\\\"]", "\\brequest\\s*\\(\\s*app\\b", "\\bdockertest\\b"]},
+      {"level": "integration", "paths": ["**/*IT.java", "**/*IT.kt", "**/*IntegrationTest.*", "**/integration/**", "**/itest/**", "**/src/it/**", "**/src/intTest/**", "**/src/inttest/**", "**/src/integrationTest/**", "**/src/integration-test/**", "**/*.int-spec.*", "**/*.integration.*"], "code": ["@(QuarkusTest|QuarkusIntegrationTest|SpringBootTest|DataJpaTest|DataJdbcTest|DataMongoTest|DataR2dbcTest|JdbcTest|JooqTest|WebMvcTest|WebFluxTest|RestClientTest|AutoConfigureMockMvc|Testcontainers|Container|MicronautTest)\\b", "\\b(PostgreSQL|MySQL|MariaDB|MongoDB|Kafka|Generic|Oracle|MSSQLServer|Redis|Neo4j|RabbitMQ|LocalStack|Elasticsearch)Container\\b", "\\bRestAssured\\b", "\\bgiven\\s*\\(\\s*\\)\\s*\\.", "\\b(MockMvc|WebTestClient|TestRestTemplate)\\b", "['\\\"]supertest['\\\"]", "\\brequest\\s*\\(\\s*app\\b", "\\bdockertest\\b"]},
       {"level": "integration", "code": ["\\bprovideHttpClient\\s*\\(\\s*\\)"], "unless": ["\\bprovideHttpClientTesting\\s*\\(|\\bHttpClientTestingModule\\b|\\bHttpTestingController\\b"]}
     ]
   },

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -503,6 +504,57 @@ class AnalyzerTest {
         assertEquals("src/app/player.service.ts", info.subjects().getFirst().path());
         assertEquals("name", info.subjects().getFirst().how());
         assertEquals(List.of(test.id()), validate.testedBy());
+    }
+
+    @Test
+    void recognisesTestFilesByDirectoryAndName() throws Exception {
+        Rules rules = defaultRules();
+        for (String path : List.of("src/itest/java/app/OrderSteps.java", "backend/src/itest/resources/application.properties",
+                "itest/app/OrderSteps.java", "src/it/java/app/OrderSteps.java", "src/intTest/kotlin/app/OrderSteps.kt",
+                "src/integrationTest/java/app/OrderSteps.java", "src/integration-test/java/app/OrderSteps.java",
+                "src/testFixtures/java/app/Orders.java", "app/OrderTests.java", "app/OrderTest.kt", "app/OrderIT.kt")) {
+            Rules.Rule rule = rules.forPath(path);
+            assertNotNull(rule, path);
+            assertEquals("tests", rule.category(), path);
+        }
+        for (String path : List.of("src/main/java/app/OrderService.java", "src/main/java/app/test1/Latest.java",
+                "src/SpeedTest/index.ts", "src/latest/order.ts", "src/it/labels.ts")) {
+            Rules.Rule rule = rules.forPath(path);
+            assertTrue(rule == null || !"tests".equals(rule.category()), path);
+        }
+    }
+
+    @Test
+    void keepsIntegrationTestSourceSetsOutOfTheFlows() throws Exception {
+        String source = """
+                package app;
+
+                public class OrderSteps {
+                    public void placeOrder(Order order) {
+                        if (order.items().isEmpty()) {
+                            throw new IllegalStateException("empty");
+                        }
+                        awaitOrderStored(order);
+                    }
+
+                    private void awaitOrderStored(Order order) {
+                        while (!database.contains(order.id())) {
+                            clock.tick();
+                        }
+                    }
+                }
+                """;
+        String main = "src/main/java/app/OrderSteps.java";
+        String itest = "src/itest/java/app/OrderSteps.java";
+
+        Analysis asMain = new Analyzer(defaultRules()).analyze(
+                new Snapshot(1, "now", info(), List.of(added(main, source))), Map.of(main, source));
+        Analysis asTest = new Analyzer(defaultRules()).analyze(
+                new Snapshot(1, "now", info(), List.of(added(itest, source))), Map.of(itest, source));
+
+        assertNotEquals(List.of(), asMain.flows()); // the same code is a flow in the main source set
+        assertEquals(List.of(), asTest.flows());
+        assertEquals("tests", segment(asTest, "OrderSteps.placeOrder").category());
     }
 
     private static Segment segment(Analysis analysis, String symbol) {
