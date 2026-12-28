@@ -6,6 +6,9 @@ Docker-Images: `culmi/code-review-lens:<version>` und `:latest` (= letztes Relea
 
 ## [Unreleased]
 
+### Behoben
+- **Testcode erscheint nicht mehr als Datenfluss:** Klassen in eigenen Test-Verzeichnissen wie `src/itest/java`, `src/it/java`, `src/intTest`, `src/integrationTest` oder `src/testFixtures` galten als Produktivcode, wenn ihr Name nicht auf `Test` oder `IT` endet (Basisklassen, Hilfsklassen, `…Tests`) – ihre Aufrufe wurden als Datenflüsse gezeigt. Sie gehören jetzt zur Kategorie Tests; ebenso Dateien `*Tests.java`, `*Test.kt`, `*Tests.kt` und `*IT.kt` in jedem Verzeichnis. Tests in Verzeichnissen für Integrationstests tragen die Ebene «Integration». Bestehende Analysen werden neu berechnet; wer eine eigene `rules.json` verwendet, ergänzt dort die `paths` der Regel `tests`.
+
 ## [1.2.0] – 2026-12-23
 
 ### Geändert
